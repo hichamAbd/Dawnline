@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { METHODS } from "../js/data/methods.js";
 import { sunDay, methodTimes } from "../js/prayer.js";
-import { hhmm, offsetAt } from "../js/tz.js";
+import { hhmm, offsetAt, builtinOffset } from "../js/tz.js";
 
 const M = Object.fromEntries(METHODS.map((m) => [m.id, m]));
 const toMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
@@ -146,6 +146,19 @@ test("A fixed time-zone override wins over the zone's own data", () => {
   assert.equal(offsetAt({ fixed: 180 }, Date.parse("2026-11-20T12:00:00Z")), 180);
   assert.equal(offsetAt({ zone: "Europe/Paris" }, Date.parse("2026-07-15T12:00:00Z")), 120);
   assert.equal(offsetAt({ zone: "Europe/Paris" }, Date.parse("2026-11-20T12:00:00Z")), 60);
+});
+
+test("Greenland moves to -03/-02 on 31 Oct 2027 (01:00 UTC), keeping EU summer time", () => {
+  const at = (z, s) => offsetAt({ zone: z }, Date.parse(s));
+  for (const z of ["America/Nuuk", "America/Scoresbysund"]) {
+    assert.equal(at(z, "2027-10-31T00:59:00Z"), builtinOffset(z, Date.parse("2027-10-31T00:59:00Z")), `${z} before: phone data`);
+    assert.equal(at(z, "2027-10-31T01:00:00Z"), -180, z);
+    assert.equal(at(z, "2028-03-26T00:59:00Z"), -180, z);
+    assert.equal(at(z, "2028-03-26T01:00:00Z"), -120, z);
+    assert.equal(at(z, "2028-10-29T01:00:00Z"), -180, z);
+    assert.equal(at(z, "2037-07-01T12:00:00Z"), -120, z);
+  }
+  assert.equal(at("America/Thule", "2028-01-15T12:00:00Z"), builtinOffset("America/Thule", Date.parse("2028-01-15T12:00:00Z")));
 });
 
 // ---------- named moments and typed angles ----------
