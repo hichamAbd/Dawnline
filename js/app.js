@@ -2,11 +2,11 @@
 import { METHODS, HIGH_LAT_RULES, REGION_DEFAULTS, CONTINENT_DEFAULTS, RULES_UPDATED } from "./data/methods.js";
 import { TZ_RULES_UPDATED, COUNTRY_ZONES } from "./data/timezones.js";
 import { EXPLAIN, PRAYERS_GUIDE } from "./data/explain.js";
-import { sunDay, methodTimes, PRAYERS, PRAYER_NAMES, sunMoments, timesAtAltitude } from "./prayer.js";
+import { sunDay, methodTimes, PRAYERS, PRAYER_NAMES, sunMoments, timesAtAltitude, nightThirds, thirdAt } from "./prayer.js";
 import { hhmm, offsetAt, offsetLabel, localParts, zonedToUtc, hijriLabel } from "./tz.js";
 import { yearSeries, turningPoints, yearlyExtremes, around } from "./year.js";
 import { sunAltitude } from "./astro.js";
-import { drawGraph, drawSun, drawAxis, drawBars, drawMoments, drawPrayerDiagram, drawYearChart, drawIslamicDayChart, placeNowLine, WINDOW_COLORS, xOf, tOf } from "./graph.js";
+import { drawGraph, drawSun, drawAxis, drawNight, drawBars, drawMoments, drawPrayerDiagram, drawYearChart, drawIslamicDayChart, placeNowLine, WINDOW_COLORS, xOf, tOf } from "./graph.js";
 import { skyFor } from "./sky.js";
 import { loadGeo, describePlace, zoneFor } from "./geo.js";
 import { mountMap } from "./map.js";
@@ -16,6 +16,7 @@ const MIN = 60000;
 const DAY = 86400000;
 const GRAPH_H = 250;
 const AXIS_H = 40;
+const NIGHT_H = 62;
 const $ = (id) => document.getElementById(id);
 const byId = Object.fromEntries(METHODS.map((m) => [m.id, m]));
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
@@ -105,6 +106,7 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numer
 const dateLong = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const ymdText = (ymd) => dateFmt.format(new Date(Date.UTC(ymd.y, ymd.m - 1, ymd.d, 12)));
 const dayMonthFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const weekdayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
 const dayMonth = (ymd) => dayMonthFmt.format(new Date(Date.UTC(ymd.y, ymd.m - 1, ymd.d, 12)));
 const ymdIso = (ymd) => `${ymd.y}-${String(ymd.m).padStart(2, "0")}-${String(ymd.d).padStart(2, "0")}`;
 function methodSummary(m) {
@@ -148,7 +150,17 @@ function renderStatic() {
   state.labels = g.labels;
   state.moments = sunMoments(day);
   state.markers = drawMoments($("graph"), day, state.moments, { width: W, height: GRAPH_H, favAngles });
-  drawAxis($("axis"), day, spec(), { width: W, height: AXIS_H, caption: "METHODS · TAP A MARK" });
+  // The day before and after: yesterday's Maghrib and Isha, tomorrow's Fajr.
+  const hl = state.settings.highLat;
+  const prevDay = sunDay(place, addDays(day.ymd, -1), spec()), nextDay = sunDay(place, addDays(day.ymd, 1), spec());
+  state.prevTimes = Object.fromEntries(METHODS.map((m) => [m.id, methodTimes(m, prevDay, hl)]));
+  state.nextTimes = Object.fromEntries(METHODS.map((m) => [m.id, methodTimes(m, nextDay, hl)]));
+  const favT = state.rows[0].times;
+  state.nights = [nightThirds(state.prevTimes[fav.id].maghrib, favT.fajr), nightThirds(favT.maghrib, state.nextTimes[fav.id].fajr)];
+  drawAxis($("axis"), day, spec(), { width: W, height: AXIS_H, caption: `NIGHT IN THIRDS · ★ ${fav.short.toUpperCase()}` });
+  const n = drawNight($("night"), day, state.nights, { width: W, height: NIGHT_H, caption: "METHODS · TAP A MARK", fmt });
+  state.nightSegs = n.segs;
+  state.nightHits = n.hits;
   const b = drawBars($("bars"), day, state.rows, { width: W, fmt });
   state.barsHeight = b.height;
   state.hits = b.hits;
@@ -171,7 +183,8 @@ function renderCursor() {
   const favRow = state.rows[0];
   const k = PRAYERS.find((p) => Number.isFinite(favRow.times[p]) && Math.abs(favRow.times[p] - t) < 20000);
   const near = state.moments.find((m) => Math.abs(m.t - t) < 20000);
-  $("momentName").textContent = k ? `${PRAYER_NAMES[k]} · ${favRow.method.short}` : near ? near.name : "";
+  const third = (state.nights || []).flatMap((b) => (b ? [[b[1], "2nd third of the night"], [b[2], "Last third of the night"]] : [])).find(([v]) => Math.abs(v - t) < 20000);
+  $("momentName").textContent = k ? `${PRAYER_NAMES[k]} · ${favRow.method.short}` : third ? third[1] : near ? near.name : "";
   $("clock").textContent = fmt(t);
   $("dateLabel").textContent = ymdText(day.ymd);
   $("dateInput").value = ymdIso(day.ymd);
@@ -179,9 +192,15 @@ function renderCursor() {
   const x = xOf(day, t, state.width);
   placeNowLine($("graph"), x, GRAPH_H, !state.live);
   placeNowLine($("axis"), x, AXIS_H, !state.live);
+  placeNowLine($("night"), x, NIGHT_H, !state.live);
+  for (const s of state.nightSegs || []) {
+    const on = t >= s.from && t < s.to;
+    s.rect.classList.toggle("now", on);
+    if (s.txt) s.txt.classList.toggle("now", on);
+  }
   placeNowLine($("bars"), x, state.barsHeight || 0, !state.live);
   paintSky(alt);
-  renderPassed(t);
+  renderStatus(t);
 }
 
 function paintSky(alt) {
@@ -196,44 +215,113 @@ function paintSky(alt) {
   if (meta) meta.setAttribute("content", s.top);
 }
 
-function renderPassed(t) {
-  const day = state.day;
-  const rows = state.rows;
-  const el = $("passed");
-  const pills = $("pills");
-  pills.replaceChildren();
+// ---------- the Fajr, Isha and night panel, for the time shown ----------
+// Fajr and Isha: how many methods are in that prayer's time, and what comes
+// next. Night: which third (Maghrib to Fajr of the favourite) holds the time.
+function renderStatus(t) {
+  const day = state.day, rows = state.rows, n = rows.length;
+  const box = $("status");
+  box.replaceChildren();
   if (!Number.isFinite(day.sunrise) || !Number.isFinite(day.sunset)) {
-    el.textContent = day.maxAlt < 0 ? "The sun does not rise here on this day, so no method can place Fajr or Isha from its angle." : "The sun does not set here on this day, so no method can place Fajr or Isha from its angle.";
+    box.append(para(day.maxAlt < 0 ? "The sun does not rise here on this day, so no method can place Fajr or Isha from its angle." : "The sun does not set here on this day, so no method can place Fajr or Isha from its angle.", "status-note"));
     return;
   }
-  const pill = (r, on, time) => {
-    const s = document.createElement("span");
-    s.className = `pill${on ? " on" : ""}${r.fav ? " fav" : ""}`;
-    s.textContent = on ? r.method.short : `${r.method.short} ${fmt(time)}`;
-    pills.appendChild(s);
-  };
-  if (t < day.sunrise) {
-    const done = rows.filter((r) => t >= r.times.fajr);
-    const next = rows.filter((r) => t < r.times.fajr).sort((a, b) => a.times.fajr - b.times.fajr)[0];
-    el.innerHTML = "";
-    el.append(done.length ? strong(`Fajr has begun for `, `${done.length} of ${rows.length}`, ` methods.`) : text("No method's Fajr yet."));
-    if (next) el.append(text(` Next: ${next.method.short} in ${dur(next.times.fajr - t)}.`));
-    rows.forEach((r) => pill(r, t >= r.times.fajr, r.times.fajr));
-  } else if (t >= day.sunset) {
-    const done = rows.filter((r) => t >= r.times.isha);
-    const next = rows.filter((r) => t < r.times.isha).sort((a, b) => a.times.isha - b.times.isha)[0];
-    el.innerHTML = "";
-    el.append(done.length ? strong(`Isha has begun for `, `${done.length} of ${rows.length}`, ` methods.`) : text("No method's Isha yet."));
-    if (next) el.append(text(` Next: ${next.method.short} in ${dur(next.times.isha - t)}.`));
-    rows.forEach((r) => pill(r, t >= r.times.isha, r.times.isha));
+  const prev = state.prevTimes, next = state.nextTimes, fav = rows[0];
+  const phase = t < day.sunrise ? "morning" : t < day.sunset ? "day" : "evening";
+  // Fajr lasts until sunrise; Isha from its start until the next Fajr.
+  const fajrOn = (r) => r.times.fajr <= t && t < day.sunrise;
+  const ishaOn = (r) => (prev[r.method.id].isha <= t && t < r.times.fajr) || (r.times.isha <= t && t < next[r.method.id].fajr);
+  const nf = rows.filter(fajrOn).length, ni = rows.filter(ishaOn).length;
+  const upcoming = (key) => rows.filter((r) => Number.isFinite(r.times[key]) && r.times[key] > t).sort((p, q) => p.times[key] - q.times[key])[0];
+  // Keep "1 h 42 min" and "★ 07:12" on one line.
+  const nb = (x) => x.replace(/ /g, "\u00a0");
+  const star = (v) => nb(`★ ${fmt(v)}`);
+  const soon = (r, key) => (r ? `${r.method.short} ${fmt(r.times[key])}, in ${nb(dur(r.times[key] - t))}.` : "—");
+  const spread = (list) => { const v = list.filter(Number.isFinite); return v.length ? `${fmt(Math.min(...v))} to ${fmt(Math.max(...v))}` : "—"; };
+
+  let fajr, isha;
+  if (phase === "morning") {
+    fajr = nf === n ? `Begun for all; ends at sunrise, ${fmt(day.sunrise)}.` : `${nf ? "Next" : "Not yet. First"}: ${soon(upcoming("fajr"), "fajr")}`;
+    isha = ni === n ? "Still Isha time: it lasts until Fajr." : ni === 0 ? "Over: Fajr has begun for every method." : "Over for the methods whose Fajr began.";
+  } else if (phase === "day") {
+    fajr = `Ended at sunrise, ${fmt(day.sunrise)}.`;
+    isha = `Not yet: ${spread(rows.map((r) => r.times.isha))} by method, ${star(fav.times.isha)}.`;
   } else {
-    const ishas = rows.map((r) => r.times.isha).filter(Number.isFinite);
-    const first = rows.find((r) => r.times.isha === Math.min(...ishas));
-    const last = rows.find((r) => r.times.isha === Math.max(...ishas));
-    el.innerHTML = "";
-    if (t < day.noon) el.append(text(`The sun is up: Fajr ended at sunrise, ${fmt(day.sunrise)}. Dhuhr after solar noon, ${fmt(day.noon)}.`));
-    else el.append(strong("Isha will begin between ", `${fmt(first.times.isha)}`, ` (${first.method.short}) and `), strong("", `${fmt(last.times.isha)}`, ` (${last.method.short}).`));
+    fajr = `Tomorrow: ${spread(rows.map((r) => next[r.method.id].fajr))}, ${star(next[fav.method.id].fajr)}.`;
+    isha = ni === n ? "Begun for all; it lasts until Fajr." : `${ni ? "Next" : "Not yet. First"}: ${soon(upcoming("isha"), "isha")}`;
   }
+
+  const row = (label, badge, txt) => {
+    const r = document.createElement("div");
+    r.className = "status-row";
+    const head = document.createElement("div");
+    head.className = "status-head";
+    const k = document.createElement("span");
+    k.className = "status-k";
+    k.textContent = label;
+    head.append(k, badge);
+    const v = document.createElement("div");
+    v.className = "status-v";
+    v.textContent = txt;
+    r.append(head, v);
+    box.append(r);
+  };
+  const count = (c) => {
+    const b = document.createElement("b");
+    b.className = `status-n${c ? " on" : ""}`;
+    b.textContent = `${c}/${n}`;
+    b.setAttribute("aria-label", `${c} of ${n} methods`);
+    return b;
+  };
+  // One chip per method, with its time, for Fajr before sunrise and for Isha
+  // after it; filled once begun. Same text either way, so the panel keeps
+  // its height while the graph is dragged.
+  const pills = (key, on) => {
+    const w = document.createElement("div");
+    w.className = "pills";
+    for (const r of rows) {
+      const p = document.createElement("span");
+      const yes = on(r);
+      p.className = `pill${yes ? " on" : ""}${r.fav ? " fav" : ""}`;
+      p.textContent = `${r.method.short} ${fmt(r.times[key])}`;
+      w.append(p);
+    }
+    box.append(w);
+  };
+
+  row("Fajr", count(nf), fajr);
+  if (phase === "morning") pills("fajr", fajrOn);
+  row("Isha", count(ni), isha);
+  if (phase !== "morning") pills("isha", ishaOn);
+
+  // The night: which third, from what to what, and how long is left.
+  const th = thirdAt(t, state.nights || []);
+  const mini = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  mini.setAttribute("class", "thirds-mini");
+  mini.setAttribute("viewBox", "0 0 40 8");
+  for (let k = 0; k < 3; k++) {
+    const rc = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rc.setAttribute("x", k * 14);
+    rc.setAttribute("y", 0);
+    rc.setAttribute("width", 12);
+    rc.setAttribute("height", 8);
+    rc.setAttribute("rx", 2);
+    if (th && th.third === k + 1) rc.setAttribute("class", "now");
+    mini.append(rc);
+  }
+  mini.setAttribute("role", "img");
+  mini.setAttribute("aria-label", th ? `Third ${th.third} of 3` : "Not night");
+  let night;
+  if (th) {
+    night = th.third === 1 ? `1st third · ${nb(`Maghrib ${fmt(th.from)}`)} → ${fmt(th.to)}`
+      : th.third === 2 ? `2nd third · ${fmt(th.from)} → ${fmt(th.to)}`
+      : `Last third · ${fmt(th.from)} → Fajr\u00a0${star(th.to)}`;
+  } else {
+    const before = state.nights[0], tonight = state.nights[1];
+    night = before && t >= before[3] && t < day.sunrise ? `Ended at Fajr ${star(before[3])}.`
+      : tonight ? `Daytime. Night from Maghrib ${star(tonight[0])}.` : "No night to divide here on this day.";
+  }
+  row("Night", mini, night);
 }
 function text(s) { return document.createTextNode(s); }
 function strong(a, b, c) {
@@ -287,6 +375,26 @@ function renderMoments() {
   box.appendChild(title);
   const none = polarDay ? "None · midnight sun" : polarNight ? "None · polar night" : "—";
   row("Solar noon", [d.noon]);
+  // The solar midnights that begin and end the day shown (its graph's edges),
+  // with the weekday when the clock date differs from the day shown.
+  {
+    const r = document.createElement("div");
+    r.className = "moment-row";
+    const kk = document.createElement("span");
+    kk.className = "k";
+    kk.textContent = "Solar midnight";
+    const vv = document.createElement("span");
+    vv.className = "v";
+    [d.start, d.end].forEach((t, i) => {
+      const b = timeBtn(t);
+      const p = localParts(spec(), t);
+      if (p.y !== d.ymd.y || p.m !== d.ymd.m || p.d !== d.ymd.d) b.textContent = `${weekdayFmt.format(new Date(Date.UTC(p.y, p.m - 1, p.d, 12)))} ${fmt(t)}`;
+      if (i) vv.append(text(" · "));
+      vv.append(b);
+    });
+    r.append(kk, vv);
+    box.appendChild(r);
+  }
   row("Sunrise", Number.isFinite(d.sunrise) ? [d.sunrise] : none, "", "refraction");
   row("Sunset", Number.isFinite(d.sunset) ? [d.sunset] : none);
   row("Day length", Number.isFinite(d.sunrise) && Number.isFinite(d.sunset) ? dur(d.sunset - d.sunrise) : polarDay ? "24 h" : polarNight ? "0 min" : "—");
@@ -579,6 +687,19 @@ function showPop(hit) {
   pop.style.top = `${yMark - ph - 12 > 0 ? yMark - ph - 12 : yMark + 14}px`;
 }
 function hidePop() { const p = $("pop"); if (p) p.hidden = true; }
+
+// A tap on the night band: near a boundary (Maghrib, a third, Fajr) jumps
+// exactly to it, anywhere else goes to that time.
+function onNightClick(e) {
+  const r = $("night").getBoundingClientRect();
+  const x = e.clientX - r.left;
+  let best = null, bd = 22;
+  for (const h of state.nightHits || []) {
+    const d = Math.abs(h.x - x);
+    if (d < bd) { bd = d; best = h; }
+  }
+  jumpTo(best ? best.t : tOf(state.day, Math.max(0, Math.min(r.width, x)), r.width));
+}
 
 function onBarsClick(e) {
   const r = $("bars").getBoundingClientRect();
@@ -1281,6 +1402,8 @@ function init() {
   $("nowBtn").addEventListener("click", goLive);
   $("dateInput").addEventListener("change", (e) => onDatePicked(e.target.value));
   $("bars").addEventListener("click", onBarsClick);
+  $("night").addEventListener("click", onNightClick);
+  $("nightInfo").appendChild(infoBtn("thirds"));
   $("graphInfo").appendChild(infoBtn("dawn"));
   $("barsInfo").appendChild(infoBtn("summer"));
   document.addEventListener("click", (e) => { if (!e.target.closest("#pop") && !e.target.closest("#bars")) hidePop(); });

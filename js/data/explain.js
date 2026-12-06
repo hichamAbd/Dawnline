@@ -110,6 +110,19 @@ export const EXPLAIN = {
     ],
     links: [["Sunrise and sunset (PrayTimes)", "https://praytimes.org/calculation"]],
   },
+  thirds: {
+    title: "The night in thirds",
+    body: [
+      "Here the night runs from Maghrib to Fajr of your favourite method and is cut into three equal parts. The band under the hours shows them: on the left the end of the night before, on the right the start of the night after. The third holding the time shown turns gold; tap a boundary to go there.",
+      "The last third is the time named in the hadith “Our Lord descends every night to the nearest heaven when the last third of the night remains”, and Bukhari places it in his book on the night prayer (tahajjud).",
+      "The answers below count the night from Maghrib (sunset) to Fajr, as here. Since Fajr differs between methods, so do the thirds: the deeper the Fajr angle, the earlier each third.",
+    ],
+    links: [
+      ["The hadith (Bukhari 1145)", "https://sunnah.com/bukhari:1145"],
+      ["Dividing the night (SeekersGuidance)", "https://seekersguidance.org/answers/general-counsel/how-to-divide-the-night-in-portions-for-worship/"],
+      ["When is the last third? (IslamQA)", "https://islamqa.org/hanafi/qibla-hanafi/43841/when-is-the-last-third-of-the-night-3/"],
+    ],
+  },
   timezone: {
     title: "Time zone",
     body: [

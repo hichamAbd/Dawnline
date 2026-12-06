@@ -145,10 +145,35 @@ export function timesAtAltitude(day, alt) {
 export function sunMoments(day) {
   const out = [];
   if (Number.isFinite(day.noon)) out.push({ t: day.noon, alt: day.maxAlt, name: "Solar noon", key: "noon" });
+  // The two solar midnights (sun at its lowest) are the ends of the day shown.
+  const { lat, lon } = day.place;
+  for (const [t, key] of [[day.start, "mid0"], [day.end, "mid1"]]) {
+    if (Number.isFinite(t)) out.push({ t, alt: A.sunAltitude(t, lat, lon), name: "Solar midnight", key });
+  }
   for (const a of MOMENT_ANGLES) {
     const { rising, setting } = timesAtAltitude(day, -a);
     if (Number.isFinite(rising)) out.push({ t: rising, alt: -a, angle: a, name: momentName(a, true), key: `r${a}` });
     if (Number.isFinite(setting)) out.push({ t: setting, alt: -a, angle: a, name: momentName(a, false), key: `s${a}` });
   }
   return out.sort((x, y) => x.t - y.t);
+}
+
+// The night from Maghrib to the next Fajr cut into three equal parts, as its
+// four boundaries [Maghrib, end of the 1st third, end of the 2nd, Fajr];
+// null when either end is missing.
+export function nightThirds(maghrib, fajr) {
+  if (!Number.isFinite(maghrib) || !Number.isFinite(fajr) || fajr <= maghrib) return null;
+  const third = (fajr - maghrib) / 3;
+  return [maghrib, maghrib + third, maghrib + 2 * third, fajr];
+}
+
+// Which third of which night (from nightThirds) holds instant t:
+// { night, third: 1 | 2 | 3, from, to }, or null between Fajr and Maghrib.
+export function thirdAt(t, nights) {
+  for (const b of nights) {
+    if (!b || t < b[0] || t >= b[3]) continue;
+    const k = t < b[1] ? 1 : t < b[2] ? 2 : 3;
+    return { night: b, third: k, from: b[k - 1], to: b[k] };
+  }
+  return null;
 }

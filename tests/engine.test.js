@@ -251,3 +251,58 @@ test("Islamic day: longest and shortest of the year (Paris, Casablanca with two 
   assert.equal(ymdStr(r.s, r.mx.next), "2027-5-17");
   assert.ok(dev(r.s, r.mx.next) > 15 * 60, "the last sunsets before the midnight sun come much later each evening");
 });
+
+// ---------- solar midnight and the night in thirds ----------
+import { nightThirds, thirdAt } from "../js/prayer.js";
+
+test("Solar midnight: the two ends of the day shown, the sun at its lowest, days touching", () => {
+  const place = { lat: 48.8534, lon: 2.3488 };
+  const day = sunDay(place, { y: 2026, m: 12, d: 6 }, PARIS);
+  const ms = sunMoments(day);
+  assert.equal(ms[0].name, "Solar midnight");
+  assert.equal(ms[0].t, day.start);
+  assert.equal(ms[ms.length - 1].name, "Solar midnight");
+  assert.equal(ms[ms.length - 1].t, day.end);
+  for (const t of [day.start, day.end]) {
+    const alt = A.sunAltitude(t, place.lat, place.lon);
+    for (const dt of [-20, 20]) assert.ok(A.sunAltitude(t + dt * 60000, place.lat, place.lon) > alt - 0.001, "lowest point");
+  }
+  near(hhmm(PARIS, day.start), "00:41", 1, "Paris solar midnight, 6 Dec");
+  const next = sunDay(place, { y: 2026, m: 12, d: 7 }, PARIS);
+  assert.ok(Math.abs(next.start - day.end) < 60000, "one day ends where the next begins");
+});
+
+test("Night in thirds: Maghrib to Fajr in three equal parts (Paris, France 12°, 6 Dec 2026)", () => {
+  const place = { lat: 48.8534, lon: 2.3488 };
+  const prev = methodTimes(M.france12, sunDay(place, { y: 2026, m: 12, d: 5 }, PARIS));
+  const today = methodTimes(M.france12, sunDay(place, { y: 2026, m: 12, d: 6 }, PARIS));
+  const b = nightThirds(prev.maghrib, today.fajr);
+  assert.equal(b.length, 4);
+  assert.equal(b[0], prev.maghrib);
+  assert.equal(b[3], today.fajr);
+  assert.ok(Math.abs((b[1] - b[0]) - (b[2] - b[1])) < 1 && Math.abs((b[3] - b[2]) - (b[2] - b[1])) < 1, "equal thirds");
+  const at = (s) => { // local time on 6 Dec (UTC+1)
+    const [h, m] = s.split(":").map(Number);
+    return Date.UTC(2026, 11, 6, h - 1, m);
+  };
+  const nights = [b, nightThirds(today.maghrib, NaN)];
+  assert.equal(thirdAt(at("05:30"), nights).third, 3);
+  assert.equal(thirdAt(at("00:30"), nights).third, 2);
+  assert.equal(thirdAt(b[0], nights).third, 1, "Maghrib opens the 1st third");
+  assert.equal(thirdAt(at("12:00"), nights), null, "daytime");
+  assert.equal(thirdAt(today.fajr, nights), null, "the night ends at Fajr");
+  // A deeper Fajr angle (MWL 18°) ends the night earlier, so every third comes earlier.
+  const mwl = nightThirds(methodTimes(M.mwl, sunDay(place, { y: 2026, m: 12, d: 5 }, PARIS)).maghrib,
+    methodTimes(M.mwl, sunDay(place, { y: 2026, m: 12, d: 6 }, PARIS)).fajr);
+  for (const k of [1, 2, 3]) assert.ok(mwl[k] < b[k], `boundary ${k} earlier with 18°`);
+  assert.equal(nightThirds(NaN, today.fajr), null);
+  assert.equal(nightThirds(today.fajr, prev.maghrib), null, "no night when Fajr is not after Maghrib");
+});
+
+test("Night in thirds: none under the midnight sun (Tromsø, 21 June)", () => {
+  const place = { lat: 69.6496, lon: 18.956 };
+  const spec = { zone: "Europe/Oslo" };
+  const t = methodTimes(M.mwl, sunDay(place, { y: 2026, m: 6, d: 21 }, spec));
+  const t2 = methodTimes(M.mwl, sunDay(place, { y: 2026, m: 6, d: 22 }, spec));
+  assert.equal(nightThirds(t.maghrib, t2.fajr), null);
+});

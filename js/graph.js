@@ -107,8 +107,9 @@ export function drawMoments(svg, day, moments, opts) {
   svg.insertBefore(g, sun || null);
   const fav = new Set(favAngles);
   return moments.map((m) => {
-    const x = xOf(day, m.t, W), y = frac(m.alt) * H;
-    const strong = m.key === "noon" || m.angle === 0.833 || fav.has(m.angle);
+    // The solar midnights sit on the edges: keep their dots inside.
+    const x = Math.max(3.5, Math.min(W - 3.5, xOf(day, m.t, W))), y = frac(m.alt) * H;
+    const strong = m.key === "noon" || m.key === "mid0" || m.key === "mid1" || m.angle === 0.833 || fav.has(m.angle);
     el("circle", { cx: x, cy: y, r: strong ? 3.4 : 2.4, class: `moment${strong ? " moment-strong" : ""}${fav.has(m.angle) ? " moment-fav" : ""}` }, g);
     return { x, y, m };
   });
@@ -204,6 +205,65 @@ export function placeNowLine(svg, x, height, dashed) {
   l.setAttribute("y1", 0);
   l.setAttribute("y2", height);
   l.classList.toggle("nowline-scrub", dashed);
+}
+
+// The night in thirds, Maghrib to Fajr of the favourite, on the graph's time
+// axis: the end of the night before on the left, the start of the night
+// after on the right. nights: [boundaries | null] from nightThirds. Returns
+// the drawn thirds (to light up the one holding the cursor) and the tap
+// targets (Maghrib, the two inner boundaries, Fajr).
+export function drawNight(svg, day, nights, opts) {
+  const { width: W, height: H, caption, fmt } = opts;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("height", H);
+  svg.replaceChildren();
+  const Y = 4, BH = 17;
+  const long = ["1st third", "2nd third", "Last third"], short = ["1st", "2nd", "Last"];
+  const segs = [], hits = [], times = [];
+  el("rect", { x: 0, y: Y, width: W, height: BH, rx: 3, class: "night-track" }, svg);
+  for (const b of nights) {
+    if (!b) continue;
+    for (let k = 0; k < 3; k++) {
+      const a = Math.max(b[k], day.start), z = Math.min(b[k + 1], day.end);
+      if (z <= a) continue;
+      const x0 = xOf(day, a, W), x1 = xOf(day, z, W);
+      // A hairline gap where one third meets the next.
+      const gl = k > 0 && b[k] >= day.start ? 0.75 : 0, gr = k < 2 && b[k + 1] <= day.end ? 0.75 : 0;
+      const rect = el("rect", { x: x0 + gl, y: Y, width: Math.max(0, x1 - x0 - gl - gr), height: BH, rx: 3, class: `third third-${k + 1}` }, svg);
+      const w = x1 - x0;
+      let txt = null;
+      if (w >= 30) {
+        txt = el("text", { x: (x0 + x1) / 2, y: Y + 12, class: "third-label", "text-anchor": "middle" }, svg);
+        txt.textContent = w >= 66 ? long[k] : short[k];
+      }
+      segs.push({ from: b[k], to: b[k + 1], third: k + 1, rect, txt });
+    }
+    for (let j = 0; j < 4; j++) {
+      if (b[j] < day.start || b[j] > day.end) continue;
+      const x = xOf(day, b[j], W);
+      hits.push({ x, t: b[j], j });
+      if (j === 1 || j === 2) times.push({ x, t: b[j] });
+    }
+  }
+  // The times where one third ends and the next begins, kept apart.
+  let last = -Infinity;
+  for (const { x, t } of times.sort((p, q) => p.x - q.x)) {
+    el("line", { x1: x, x2: x, y1: Y + BH, y2: Y + BH + 4, class: "third-tick" }, svg);
+    const tx = Math.max(15, Math.min(W - 15, x));
+    if (tx - last < 34) continue;
+    last = tx;
+    const label = el("text", { x: tx, y: Y + BH + 15, class: "third-time", "text-anchor": "middle" }, svg);
+    label.textContent = fmt(t);
+  }
+  if (!segs.length) {
+    const n = el("text", { x: W / 2, y: Y + 12, class: "third-label", "text-anchor": "middle" }, svg);
+    n.textContent = "No Maghrib or Fajr from the sun on this day";
+  }
+  if (caption) {
+    const c = el("text", { x: 2, y: H - 7, class: "axis-caption" }, svg);
+    c.textContent = caption;
+  }
+  return { segs, hits };
 }
 
 // One bar per method. rows: [{ method, times, fav }]. Returns hit targets

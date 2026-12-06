@@ -43,19 +43,21 @@
       </button>
       <div class="clock" id="clock"></div>
       <div class="readout-sub">
-        <span class="trend-line"><span id="trend"></span><span class="moment-name" id="momentName" aria-live="polite"></span></span>
+        <span class="trend-line" id="trend"></span>
         <span class="date-row">
           <button class="chip chip-now" id="nowBtn" type="button" hidden>Now</button>
           <label class="chip date-chip"><span id="dateLabel"></span><input id="dateInput" type="date" aria-label="Pick a date"></label>
         </span>
       </div>
+      <div class="moment-name" id="momentName" aria-live="polite"></div>
     </div>
-    <p class="passed" id="passed"></p>
-    <div class="pills" id="pills"></div>
+    <div class="status" id="status" role="group" aria-label="Fajr, Isha and the night at the time shown"></div>
     <div class="plot" id="plot">
       <svg id="graph" class="graph" role="img" tabindex="0" aria-label="Sun altitude through the day"></svg>
       <div class="graph-info" id="graphInfo"></div>
       <svg id="axis" class="axis" aria-hidden="true"></svg>
+      <div class="night-info" id="nightInfo"></div>
+      <svg id="night" class="night" role="img" aria-label="The night from Maghrib to Fajr, in thirds"></svg>
       <div class="bars-info" id="barsInfo"></div>
       <svg id="bars" class="bars" role="img" aria-label="Prayer times by method"></svg>
       <div class="pop" id="pop" role="dialog" aria-live="polite" hidden></div>

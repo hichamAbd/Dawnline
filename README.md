@@ -8,12 +8,13 @@ Where the sun is, and what each Islamic prayer-time convention gives for every p
 
 ## What it does
 
-- A sun graph for any place and day: the sun's height through the day, the horizon, and dashed lines at every twilight angle the methods use (12° to 19.5°). Drag along it to move through the day; tap a marker (sunrise, sunset, noon, each twilight angle) or an angle label to jump exactly there; type an angle to see when the sun reaches it; pick any date; tap Now to go back.
+- A sun graph for any place and day: the sun's height through the day, the horizon, and dashed lines at every twilight angle the methods use (12° to 19.5°). Drag along it to move through the day; tap a marker (sunrise, sunset, noon, solar midnight, each twilight angle) or an angle label to jump exactly there; type an angle to see when the sun reaches it; pick any date; tap Now to go back.
 - "Day and night": how far today is from the longest and shortest days, whether days are getting longer or shorter, and the longest and shortest Islamic days of the year (each counted from one Maghrib to the next: 24 hours, plus or minus how much sunset moves from one evening to the next), with the Hijri date and the earliest and latest Fajr, Maghrib and Isha of the coming year.
 - "How prayer times work": the five prayer windows on today's sun curve, and what marks the start and end of each prayer, with sources.
-- The sun's angle at that moment, and which methods' Fajr or Isha have already begun.
+- The sun's angle at that moment, and a panel that says whether Fajr and Isha have begun (how many methods, and when the next one starts), and which third of the night it is.
+- The night from Maghrib to Fajr in three equal thirds, drawn under the hours, with the current third highlighted; tap where one third meets the next to go there.
 - One bar per method on the same time axis: Morocco (Habous), France 12° (Musulmans de France), France 15°, Grande Mosquée de Paris, Istanbul 2021, Muslim World League, Umm al-Qura, ISNA, Egypt, Karachi and Diyanet. Your favourite comes first with its times written; tap any mark for its time and its gap from your favourite.
-- Key moments: solar noon, sunrise, sunset, day length, civil, nautical and astronomical twilight.
+- Key moments: solar noon, solar midnight, sunrise, sunset, day length, civil, nautical and astronomical twilight.
 - Short explanations with sources: true and false dawn, red and white twilight, the Asr shadow rule, the French angles, summer rules, refraction and more.
 - Pick the place with GPS (only when you tap "Locate me") or on an offline map.
 
