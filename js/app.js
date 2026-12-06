@@ -3,10 +3,10 @@ import { METHODS, HIGH_LAT_RULES, REGION_DEFAULTS, CONTINENT_DEFAULTS, RULES_UPD
 import { TZ_RULES_UPDATED, COUNTRY_ZONES } from "./data/timezones.js";
 import { EXPLAIN, PRAYERS_GUIDE } from "./data/explain.js";
 import { sunDay, methodTimes, PRAYERS, PRAYER_NAMES, sunMoments, timesAtAltitude, nightThirds, thirdAt } from "./prayer.js";
-import { hhmm, offsetAt, offsetLabel, localParts, zonedToUtc, hijriLabel } from "./tz.js";
-import { yearSeries, turningPoints, yearlyExtremes, around } from "./year.js";
+import { hhmm, offsetAt, offsetLabel, localParts, zonedToUtc, hijriLabel, ymdOf } from "./tz.js";
+import { yearSeries, turningPoints, yearlyExtremes, around, daylightYear } from "./year.js";
 import { sunAltitude } from "./astro.js";
-import { drawGraph, drawSun, drawAxis, drawNight, drawBars, drawMoments, drawPrayerDiagram, drawYearChart, drawIslamicDayChart, placeNowLine, WINDOW_COLORS, xOf, tOf } from "./graph.js";
+import { drawGraph, drawSun, drawAxis, drawNight, drawBars, drawMoments, drawPrayerDiagram, drawYearChart, drawIslamicDayChart, placeNowLine, WINDOW_COLORS, xOf, tOf, drawDayBars } from "./graph.js";
 import { skyFor } from "./sky.js";
 import { loadGeo, describePlace, zoneFor } from "./geo.js";
 import { mountMap } from "./map.js";
@@ -95,6 +95,13 @@ function dur(ms) {
   if (m < 1) return "less than a minute";
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+// To the second when short: "51 s", "2 min 8 s", "16 h 10 min".
+function durS(ms) {
+  const s = Math.round(Math.abs(ms) / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} min ${s % 60} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 function deg(v, dp = 4) {
   return Math.abs(v).toFixed(dp);
@@ -408,6 +415,15 @@ function renderMoments() {
   more.textContent = "Longest and shortest days, through the year →";
   more.addEventListener("click", openDayNight);
   box.appendChild(more);
+  box.appendChild(moreLink("Every day of the year, as bars →", openDayByDay, "moments-more"));
+}
+function moreLink(text, onClick, cls = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `more-link ${cls}`.trim();
+  b.textContent = text;
+  b.addEventListener("click", onClick);
+  return b;
 }
 
 // ---------- "Day and night": the yearly cycle, by the sun and the Islamic day ----------
@@ -426,12 +442,6 @@ function openDayNight() {
   const rel = (i) => {
     const n = i - c;
     return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
-  };
-  const durS = (ms) => {
-    const s = Math.round(Math.abs(ms) / 1000);
-    if (s < 60) return `${s} s`;
-    const m = Math.floor(s / 60);
-    return m < 60 ? `${m} min ${s % 60} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
   };
   // An Islamic day's length as 24 h plus or minus the difference.
   const islLen = (ms) => {
@@ -519,6 +529,7 @@ function openDayNight() {
     // --- the sun: sunrise to sunset ---
     body.append(h3("By the sun · sunrise to sunset"));
     body.append(chart("Length of the day through the year", drawYearChart));
+    body.append(moreLink("Every day of the year, as bars →", openDayByDay));
     const sun = document.createElement("div");
     sun.className = "stats";
     body.append(sun);
@@ -593,6 +604,187 @@ function openDayNight() {
       }
       if (lo && hi) stat(ext, PRAYER_NAMES[k], `${fmt(lo.v)} → ${fmt(hi.v)}`, `Earliest ${dateOf(lo.i)}, latest ${dateOf(hi.i)} (clock time, over the next 12 months).`);
     }
+  });
+}
+
+// ---------- "Day by day": one bar per day of the year, 00:00 to 24:00 ----------
+// The owner's request: "a bar graph in which I can see the day length through
+// the days of the year. Each bar is from 00:00 to 23:59 and shows two colours,
+// one for the night and the other for the day (sunrise to sunset)."
+function openDayByDay() {
+  const place = state.settings.place;
+  const fav = byId[state.settings.fav];
+  const shown = state.day.ymd;
+  const today = ymdOf(spec(), Date.now());
+  let year = shown.y, days = [], sel = 0, mark = -1, geo = null;
+  const len = (ms) => (!(ms > 30000) ? "0 min" : ms >= DAY - 30000 ? "24 h" : dur(ms));
+  // Clock minutes after the day's midnight as "hh:mm", "(next day)" past 24:00.
+  const clock = (min) => {
+    if (!Number.isFinite(min)) return null;
+    const m = Math.round(min), r = ((m % 1440) + 1440) % 1440;
+    const t = `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
+    return m >= 1440 ? `${t} (next day)` : m < 0 ? `${t} (day before)` : t;
+  };
+  const dm = (i) => dayMonth(days[i].ymd);
+  const span = (a, b) => (a === b ? dm(a) : days[a].ymd.m === days[b].ymd.m ? `${days[a].ymd.d}–${dm(b)}` : `${dm(a)} – ${dm(b)}`);
+
+  openSheet(({ title, body }) => {
+    title.textContent = "Day by day";
+    body.append(para("One bar per day: 00:00 at the top, 24:00 at the bottom, gold from sunrise to sunset, dark at night. Clock time, so a clock change shows as a jump. Drag along the bars to read a day.", "note"));
+    const yr = document.createElement("div");
+    yr.className = "dbd-year";
+    const yl = document.createElement("span");
+    yl.className = "dbd-year-label";
+    const yearBtn = (text, label, delta) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.setAttribute("aria-label", label);
+      b.addEventListener("click", () => load(year + delta, days[sel].ymd));
+      return b;
+    };
+    const prevB = yearBtn("‹", "Previous year", -1), nextB = yearBtn("›", "Next year", 1);
+    yr.append(yl, prevB, nextB);
+    const ro = document.createElement("div");
+    ro.className = "dbd-readout";
+    ro.setAttribute("aria-live", "polite");
+    const lines = ["l1", "l2", "l3", "l4"].map((c) => { const e = document.createElement("div"); e.className = c; ro.append(e); return e; });
+    const wrap = document.createElement("div");
+    wrap.className = "dbd-chart";
+    const cv = document.createElement("canvas");
+    cv.tabIndex = 0;
+    cv.setAttribute("role", "img");
+    wrap.append(cv);
+    const statsH = h3("");
+    const stats = document.createElement("div");
+    stats.className = "stats";
+    body.append(yr, ro, wrap, statsH, stats);
+
+    const font = getComputedStyle(document.body).fontFamily;
+    const draw = () => {
+      const w = Math.floor(wrap.getBoundingClientRect().width);
+      if (w > 0) geo = drawDayBars(cv, days, { width: w, sel, mark, font });
+    };
+    const readout = () => {
+      const d = days[sel], e = d.entry, dl = e.dayLen;
+      lines[0].textContent = `${ymdText(d.ymd)} ${d.ymd.y}${sameYmd(d.ymd, today) ? " · today" : ""}`;
+      const r = clock(d.rise), st = clock(d.set);
+      lines[1].textContent = r && st ? `Sunrise ${r} · Sunset ${st}` : r ? `Sunrise ${r} · no sunset` : st ? `No sunrise · Sunset ${st}` : dl >= DAY - 30000 ? "The sun does not set." : "The sun does not rise.";
+      lines[2].textContent = `Day ${len(dl)} · Night ${len(e.nightLen)}`;
+      const diff = dl - d.prev.dayLen;
+      lines[3].textContent = !Number.isFinite(diff) ? "" : Math.abs(diff) < 1000 ? "About as long as the day before." : `${durS(diff)} ${diff > 0 ? "longer" : "shorter"} than the day before.`;
+    };
+    const select = (i) => {
+      if (i === sel || i < 0 || i >= days.length) return;
+      sel = i;
+      draw();
+      readout();
+    };
+    // The year's extremes; each one puts its day in the readout.
+    const renderStats = () => {
+      statsH.textContent = `In ${year}`;
+      stats.replaceChildren();
+      const add = (label, value, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "stat stat-btn";
+        const top = document.createElement("span");
+        top.className = "stat-top";
+        const k = document.createElement("span");
+        k.className = "k";
+        k.textContent = label;
+        const v = document.createElement("b");
+        v.textContent = value;
+        top.append(k, v);
+        b.append(top);
+        b.addEventListener("click", () => {
+          select(i);
+          ro.scrollIntoView({ block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" });
+        });
+        stats.append(b);
+      };
+      const runs = (test) => {
+        const out = [];
+        let a = -1;
+        for (let i = 0; i <= days.length; i++) {
+          const ok = i < days.length && test(days[i]);
+          if (ok && a < 0) a = i;
+          if (!ok && a >= 0) { out.push([a, i - 1]); a = -1; }
+        }
+        return out;
+      };
+      const best = (key, more) => {
+        let b = -1;
+        for (let i = 0; i < days.length; i++) {
+          const v = key(days[i]);
+          if (Number.isFinite(v) && (b < 0 || (more ? v > key(days[b]) : v < key(days[b])))) b = i;
+        }
+        return b;
+      };
+      const dayLen = (d) => d.entry.dayLen;
+      const full = runs((d) => dayLen(d) >= DAY - 30000), none = runs((d) => !(dayLen(d) > 30000));
+      if (full.length) add("Midnight sun", full.map(([a, b]) => span(a, b)).join(" · "), full[0][0]);
+      else { const i = best(dayLen, true); add("Longest day", `${dm(i)} · ${len(dayLen(days[i]))}`, i); }
+      if (none.length) add("Polar night", none.map(([a, b]) => span(a, b)).join(" · "), none[0][0]);
+      else { const i = best(dayLen, false); add("Shortest day", `${dm(i)} · ${len(dayLen(days[i]))}`, i); }
+      // By the clock: the run of days sharing the extreme minute.
+      for (const [label, key, more] of [["Earliest sunrise", "rise", false], ["Latest sunrise", "rise", true], ["Earliest sunset", "set", false], ["Latest sunset", "set", true]]) {
+        const i = best((d) => d[key], more);
+        if (i < 0) continue;
+        const m = Math.round(days[i][key]);
+        let a = i, b = i;
+        while (a > 0 && Math.round(days[a - 1][key]) === m) a--;
+        while (b < days.length - 1 && Math.round(days[b + 1][key]) === m) b++;
+        add(label, `${span(a, b)} · ${clock(days[i][key])}`, i);
+      }
+    };
+    const load = (y, keep) => {
+      year = Math.max(1901, Math.min(2099, y));
+      days = daylightYear(place, year, spec(), fav, state.settings.highLat);
+      const want = keep || shown;
+      const i = days.findIndex((d) => d.ymd.m === want.m && d.ymd.d === want.d);
+      sel = i >= 0 ? i : days.findIndex((d) => d.ymd.m === want.m && d.ymd.d === want.d - 1);
+      if (sel < 0) sel = 0;
+      mark = days.findIndex((d) => sameYmd(d.ymd, shown));
+      yl.textContent = `${place.name} · ${year}`;
+      prevB.disabled = year <= 1901;
+      nextB.disabled = year >= 2099;
+      cv.setAttribute("aria-label", `One bar per day of ${year}, gold from sunrise to sunset. Left and right arrow keys move from day to day.`);
+      renderStats();
+      readout();
+      draw();
+    };
+
+    // A tap picks a day; a sideways drag runs through the days. Up and down
+    // still scroll the page.
+    let down = null;
+    const at = (ev) => (geo ? geo.pick(ev.clientX - cv.getBoundingClientRect().left) : sel);
+    cv.addEventListener("pointerdown", (ev) => { down = { x: ev.clientX, y: ev.clientY, drag: false }; });
+    cv.addEventListener("pointermove", (ev) => {
+      if (!down) return;
+      const dx = Math.abs(ev.clientX - down.x), dy = Math.abs(ev.clientY - down.y);
+      if (!down.drag && dx > 6 && dx > dy) {
+        down.drag = true;
+        try { cv.setPointerCapture(ev.pointerId); } catch {}
+      }
+      if (down.drag) select(at(ev));
+    });
+    cv.addEventListener("pointerup", (ev) => { if (down && !down.drag) select(at(ev)); down = null; });
+    cv.addEventListener("pointercancel", () => { down = null; });
+    cv.addEventListener("keydown", (ev) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -30, PageDown: 30 }[ev.key];
+      if (ev.key === "Home") select(0);
+      else if (ev.key === "End") select(days.length - 1);
+      else if (step) select(Math.max(0, Math.min(days.length - 1, sel + step)));
+      else return;
+      ev.preventDefault();
+    });
+
+    load(year);
+    requestAnimationFrame(draw);
+    const onResize = () => draw();
+    addEventListener("resize", onResize);
+    return () => removeEventListener("resize", onResize);
   });
 }
 

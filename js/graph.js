@@ -390,3 +390,116 @@ export function drawIslamicDayChart(svg, series, c, opts) {
   }
   f.today(series[c].islDay, y, "yr-dot yr-dot-gold");
 }
+
+// ---------- "Day by day": one bar per day of a year ----------
+// Each bar runs from 00:00 (top) to 24:00 (bottom): gold while the sun is up,
+// dark at night. Drawn on a canvas so every bar sits on whole device pixels:
+// on most iPhones a day is 3 pixels, a 2-pixel bar and a 1-pixel gap. Where
+// fewer than 2 pixels a day fit (or whole pixels would leave the width half
+// empty), the bars touch and fill the width.
+// days: from daylightYear; opts: { width (CSS px), sel and mark (day indexes:
+// the bar read out, the day shown on the main screen, -1 for none), font }.
+// Returns pick(x) -> day index under x (CSS px from the canvas's left edge).
+// The 1-pixel gaps are a shade of the bar's own colours, so the gold stays bright.
+export const DAYBARS = { top: 13, plot: 312, bottom: 26, night: "#081029", day: "#ffd27a", nightGap: "#121c3f", dayGap: "#c9a45f" };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export function drawDayBars(canvas, days, opts) {
+  const { width: W, sel = -1, mark = -1, font = "sans-serif" } = opts;
+  const { top, plot, bottom } = DAYBARS;
+  const H = top + plot + bottom;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+  if (canvas.width !== cw) canvas.width = cw;
+  if (canvas.height !== ch) canvas.height = ch;
+  canvas.style.width = `${W}px`;
+  canvas.style.height = `${H}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  const N = days.length;
+  const avail = cw - 2 * Math.round(dpr);
+  // Whole pixels a day, unless that would leave much of the width empty.
+  let k = Math.floor(avail / N);
+  if (k < 2 || N * k < 0.8 * avail) k = 0;
+  const plotW = k ? N * k : cw - 2 * Math.round(4 * dpr);
+  const x0 = Math.round((cw - plotW) / 2);
+  const xl = (i) => (k ? x0 + i * k : x0 + Math.round((i * plotW) / N));
+  const xr = (i) => (k ? x0 + i * k + k - 1 : x0 + Math.round(((i + 1) * plotW) / N));
+  const T = Math.round(top * dpr), P = Math.round(plot * dpr);
+  const y = (min) => T + Math.round((Math.min(1440, Math.max(0, min)) / 1440) * P);
+  // device pixels from here
+  const paint = (a, w, night, day, segs) => {
+    ctx.fillStyle = night;
+    ctx.fillRect(a, T, w, P);
+    ctx.fillStyle = day;
+    for (const [m0, m1] of segs) {
+      const ya = y(m0), yb = y(m1);
+      if (yb > ya) ctx.fillRect(a, ya, w, yb - ya);
+    }
+  };
+  for (let i = 0; i < N; i++) {
+    const a = xl(i);
+    if (k) paint(a, k, DAYBARS.nightGap, DAYBARS.dayGap, days[i].segs);
+    paint(a, xr(i) - a, DAYBARS.night, DAYBARS.day, days[i].segs);
+  }
+  ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+  for (const h of [6, 12, 18]) ctx.fillRect(x0, y(h * 60), plotW, Math.max(1, Math.round(dpr / 2)));
+  // CSS pixels from here
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const L = x0 / dpr, R = (x0 + plotW) / dpr, B = top + plot;
+  const cx = (i) => (xl(i) + xr(i)) / 2 / dpr;
+  // Hour labels inside the left edge, on a dark tab so they read over the gold.
+  ctx.font = `600 10px ${font}`;
+  ctx.textBaseline = "middle";
+  for (const h of [0, 6, 12, 18, 24]) {
+    const t = String(h).padStart(2, "0");
+    const yy = h === 0 ? top + 7 : h === 24 ? B - 7 : top + (h / 24) * plot;
+    const tw = ctx.measureText(t).width;
+    ctx.fillStyle = "rgba(6, 11, 30, 0.78)";
+    ctx.fillRect(L + 2, yy - 6.5, tw + 6, 13);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.fillText(t, L + 5, yy + 0.5);
+  }
+  // Months under the bars.
+  ctx.font = `500 10.5px ${font}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  for (let i = 0; i < N; i++) {
+    if (days[i].ymd.d !== 1) continue;
+    let j = i + 1;
+    while (j < N && days[j].ymd.d !== 1) j++;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.fillRect(xl(i) / dpr - 0.5, B + 1, 1, 4);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
+    const end = j < N ? xl(j) : xr(N - 1);
+    ctx.fillText(MONTHS[days[i].ymd.m - 1], (xl(i) + end) / 2 / dpr, B + 17);
+  }
+  // Markers above the bars: the day shown on the main screen in gold, the day
+  // read out in white, with an outline round its bar.
+  const tri = (i, color) => {
+    const c = cx(i);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(c - 5, 1.5);
+    ctx.lineTo(c + 5, 1.5);
+    ctx.lineTo(c, 8);
+    ctx.closePath();
+    ctx.fill();
+  };
+  if (mark >= 0 && mark !== sel) tri(mark, DAYBARS.day);
+  if (sel >= 0) {
+    const a = xl(sel) / dpr, b = xr(sel) / dpr;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(a - 1.6, top - 3, b - a + 3.2, plot + 6);
+    tri(sel, sel === mark ? DAYBARS.day : "#fff");
+  }
+  return {
+    pick(x) {
+      const xd = x * dpr - x0;
+      const i = k ? Math.floor(xd / k) : Math.floor((xd / plotW) * N);
+      return Math.max(0, Math.min(N - 1, i));
+    },
+    left: L, right: R,
+  };
+}

@@ -319,3 +319,51 @@ test("Night in thirds: none under the midnight sun (Tromsø, 21 June)", () => {
   const t2 = methodTimes(M.mwl, sunDay(place, { y: 2026, m: 6, d: 22 }, spec));
   assert.equal(nightThirds(t.maghrib, t2.fajr), null);
 });
+
+// ---------- day by day: one bar per day, 00:00 to 24:00 ----------
+import { daylightYear } from "../js/year.js";
+
+const clockOf = (min) => `${String(Math.floor(Math.round(min) / 60) % 24).padStart(2, "0")}:${String(Math.round(min) % 60).padStart(2, "0")}`;
+
+test("Day by day: Paris 2026, one bar a day matching sunrise and sunset, summer-time jumps", () => {
+  const ys = daylightYear({ lat: 48.8534, lon: 2.3488 }, 2026, PARIS, M.france12);
+  assert.equal(ys.length, 365);
+  assert.deepEqual(ys[0].ymd, { y: 2026, m: 1, d: 1 });
+  assert.deepEqual(ys[364].ymd, { y: 2026, m: 12, d: 31 });
+  for (const x of ys) {
+    assert.equal(x.segs.length, 1, `${x.ymd.m}/${x.ymd.d}`);
+    near(clockOf(x.segs[0][0]), hhmm(PARIS, x.entry.day.sunrise), 1, `${x.ymd.m}/${x.ymd.d} sunrise`);
+    near(clockOf(x.segs[0][1]), hhmm(PARIS, x.entry.day.sunset), 1, `${x.ymd.m}/${x.ymd.d} sunset`);
+  }
+  const at = (m, d) => ys.findIndex((x) => x.ymd.m === m && x.ymd.d === d);
+  // Clocks forward on 29 March, back on 25 October: the bars jump by about an hour.
+  const jump = (m, d) => ys[at(m, d)].rise - ys[at(m, d) - 1].rise;
+  assert.ok(jump(3, 29) > 55 && jump(3, 29) < 60, `29 Mar: ${jump(3, 29)}`);
+  assert.ok(jump(10, 25) < -57 && jump(10, 25) > -62, `25 Oct: ${jump(10, 25)}`);
+  for (let i = 1; i < ys.length; i++) if (![at(3, 29), at(10, 25)].includes(i)) assert.ok(Math.abs(ys[i].rise - ys[i - 1].rise) < 4, `${ys[i].ymd.m}/${ys[i].ymd.d}`);
+  assert.equal(daylightYear({ lat: 48.8534, lon: 2.3488 }, 2028, PARIS, M.france12).length, 366, "leap year");
+});
+
+test("Day by day: Morocco's clock goes back an hour on 20 Sep 2026 (Casablanca)", () => {
+  const ys = daylightYear({ lat: 33.5731, lon: -7.5898 }, 2026, MOROCCO, M.morocco);
+  const i = ys.findIndex((x) => x.ymd.m === 9 && x.ymd.d === 20);
+  const d = ys[i].rise - ys[i - 1].rise;
+  assert.ok(d < -58 && d > -61, `sunrise moved ${d} min`);
+  near(clockOf(ys[i].rise), "06:17", 1, "sunrise 20 Sep");
+});
+
+test("Day by day: sunset after midnight (Reykjavík, June), midnight sun and polar night (Tromsø)", () => {
+  const rk = daylightYear({ lat: 64.1466, lon: -21.9426 }, 2026, { zone: "Atlantic/Reykjavik" }, M.mwl);
+  const jun21 = rk.find((x) => x.ymd.m === 6 && x.ymd.d === 21);
+  assert.equal(jun21.segs.length, 2, "the evening before's sunset, then the day's sunrise");
+  assert.equal(jun21.segs[0][0], 0);
+  assert.ok(jun21.segs[0][1] > 0 && jun21.segs[0][1] < 15, `${jun21.segs[0][1]}`);
+  assert.equal(jun21.segs[1][1], 1440);
+  assert.ok(jun21.set > 1440, "its own sunset comes after midnight");
+  const tr = daylightYear({ lat: 69.6496, lon: 18.956 }, 2026, { zone: "Europe/Oslo" }, M.mwl);
+  const day = (m, d) => tr.find((x) => x.ymd.m === m && x.ymd.d === d);
+  assert.deepEqual(day(6, 21).segs, [[0, 1440]], "midnight sun: a full bar");
+  assert.deepEqual(day(12, 21).segs, [], "polar night: no daylight");
+  assert.ok(day(1, 20).segs.length === 1 && day(1, 20).segs[0][1] - day(1, 20).segs[0][0] < 180, "the sun back for a little while around noon");
+  for (const x of tr) for (const [a, b] of x.segs) assert.ok(a >= 0 && b <= 1440 && b > a, `${x.ymd.m}/${x.ymd.d}`);
+});
