@@ -632,20 +632,38 @@ function openDayByDay() {
 
   openSheet(({ title, body }) => {
     title.textContent = "Day by day";
-    body.append(para("One bar per day: 00:00 at the top, 24:00 at the bottom, gold from sunrise to sunset, dark at night. Drag along the bars to read a day.", "note"));
+    body.append(para("One bar per day: 00:00 at the top, 24:00 at the bottom, gold from sunrise to sunset, dark at night. Drag along the bars or use ‹ › to read a day.", "note"));
+    // The place, the year picked from a list, then ‹ › one day back or on
+    // (into the year before or after at the ends). The arrows used to change
+    // the year; the owner took them for day arrows, so day arrows they are.
     const yr = document.createElement("div");
     yr.className = "dbd-year";
     const yl = document.createElement("span");
     yl.className = "dbd-year-label";
-    const yearBtn = (text, label, delta) => {
+    const placeEl = document.createElement("span");
+    placeEl.className = "dbd-place";
+    placeEl.textContent = place.name;
+    const pick = document.createElement("span");
+    pick.className = "dbd-year-pick";
+    const ysel = document.createElement("select");
+    ysel.setAttribute("aria-label", "Year");
+    for (let y = 1901; y <= 2099; y++) {
+      const o = document.createElement("option");
+      o.value = o.textContent = String(y);
+      ysel.append(o);
+    }
+    ysel.addEventListener("change", () => load(Number(ysel.value), days[sel].ymd));
+    pick.append(ysel);
+    yl.append(placeEl, pick);
+    const dayBtn = (text, label, delta) => {
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = text;
       b.setAttribute("aria-label", label);
-      b.addEventListener("click", () => load(year + delta, days[sel].ymd));
+      b.addEventListener("click", () => step(delta));
       return b;
     };
-    const prevB = yearBtn("‹", "Previous year", -1), nextB = yearBtn("›", "Next year", 1);
+    const prevB = dayBtn("‹", "Previous day", -1), nextB = dayBtn("›", "Next day", 1);
     yr.append(yl, prevB, nextB);
     const ro = document.createElement("div");
     ro.className = "dbd-readout";
@@ -683,12 +701,20 @@ function openDayByDay() {
       lines[2].textContent = `Day ${len(dl)} · Night ${len(e.nightLen)}`;
       const diff = dl - d.prev.dayLen;
       lines[3].textContent = !Number.isFinite(diff) ? "" : Math.abs(diff) < 1000 ? "About as long as the day before." : `${durS(diff)} ${diff > 0 ? "longer" : "shorter"} than the day before.`;
+      prevB.disabled = year <= 1901 && sel === 0;
+      nextB.disabled = year >= 2099 && sel === days.length - 1;
     };
     const select = (i) => {
       if (i === sel || i < 0 || i >= days.length) return;
       sel = i;
       draw();
       readout();
+    };
+    // One day back or on; past 31 December or before 1 January, the next or previous year.
+    const step = (delta) => {
+      const i = sel + delta;
+      if (i >= 0 && i < days.length) select(i);
+      else if (year + delta >= 1901 && year + delta <= 2099) load(year + delta, delta > 0 ? { m: 1, d: 1 } : { m: 12, d: 31 });
     };
     // The year's extremes; each one puts its day in the readout.
     const renderStats = () => {
@@ -760,9 +786,7 @@ function openDayByDay() {
       sel = i >= 0 ? i : days.findIndex((d) => d.ymd.m === want.m && d.ymd.d === want.d - 1);
       if (sel < 0) sel = 0;
       mark = days.findIndex((d) => sameYmd(d.ymd, shown));
-      yl.textContent = `${place.name} · ${year}`;
-      prevB.disabled = year <= 1901;
-      nextB.disabled = year >= 2099;
+      ysel.value = String(year);
       cv.setAttribute("aria-label", `One bar per day of ${year}, gold from sunrise to sunset. Left and right arrow keys move from day to day.`);
       renderStats();
       readout();

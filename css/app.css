@@ -369,7 +369,14 @@ button.angle-now:active { background: rgba(255, 255, 255, 0.1); }
 
 /* "Day by day": one bar per day of the year */
 .dbd-year { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
-.dbd-year-label { flex: 1; font-size: 15px; color: var(--ink-2); }
+.dbd-year-label { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; color: var(--ink-2); }
+.dbd-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbd-year-pick { position: relative; flex: none; }
+.dbd-year-pick select { -webkit-appearance: none; appearance: none; height: 44px; padding: 0 30px 0 14px; border: 0; border-radius: 22px; background: var(--glass-strong); color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; }
+.dbd-year-pick select option { color: #000; }
+.dbd-year-pick select:focus { outline: none; }
+.dbd-year-pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dbd-year-pick::after { content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid var(--ink-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
 .dbd-year button { width: 44px; height: 44px; border-radius: 22px; background: var(--glass-strong); font-size: 24px; line-height: 1; color: var(--ink); }
 .dbd-year button:disabled { opacity: 0.35; cursor: default; }
 .dbd-readout { margin: 2px 0 10px; line-height: 1.4; }
