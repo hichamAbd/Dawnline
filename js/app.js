@@ -616,7 +616,7 @@ function openDayByDay() {
   const fav = byId[state.settings.fav];
   const shown = state.day.ymd;
   const today = ymdOf(spec(), Date.now());
-  let year = shown.y, days = [], sel = 0, mark = -1, geo = null;
+  let year = shown.y, days = [], base = 0, sel = 0, mark = -1, geo = null;
   const len = (ms) => (!(ms > 30000) ? "0 min" : ms >= DAY - 30000 ? "24 h" : dur(ms));
   // Clock minutes after the day's midnight as "hh:mm", "(next day)" past 24:00.
   const clock = (min) => {
@@ -625,12 +625,14 @@ function openDayByDay() {
     const t = `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
     return m >= 1440 ? `${t} (next day)` : m < 0 ? `${t} (day before)` : t;
   };
+  // How far the clock is ahead of the bars: "+1 h", "+30 min", "+1 h 30".
+  const ahead = (min) => { const h = Math.floor(min / 60), m = min % 60; return `+${h ? `${h} h` : ""}${h && m ? ` ${m}` : m ? `${m} min` : ""}`; };
   const dm = (i) => dayMonth(days[i].ymd);
   const span = (a, b) => (a === b ? dm(a) : days[a].ymd.m === days[b].ymd.m ? `${days[a].ymd.d}–${dm(b)}` : `${dm(a)} – ${dm(b)}`);
 
   openSheet(({ title, body }) => {
     title.textContent = "Day by day";
-    body.append(para("One bar per day: 00:00 at the top, 24:00 at the bottom, gold from sunrise to sunset, dark at night. Clock time, so a clock change shows as a jump. Drag along the bars to read a day.", "note"));
+    body.append(para("One bar per day: 00:00 at the top, 24:00 at the bottom, gold from sunrise to sunset, dark at night. Drag along the bars to read a day.", "note"));
     const yr = document.createElement("div");
     yr.className = "dbd-year";
     const yl = document.createElement("span");
@@ -655,10 +657,11 @@ function openDayByDay() {
     cv.tabIndex = 0;
     cv.setAttribute("role", "img");
     wrap.append(cv);
+    const caption = para("", "note dbd-caption");
     const statsH = h3("");
     const stats = document.createElement("div");
     stats.className = "stats";
-    body.append(yr, ro, wrap, statsH, stats);
+    body.append(yr, ro, wrap, caption, statsH, stats);
 
     const font = getComputedStyle(document.body).fontFamily;
     const draw = () => {
@@ -667,7 +670,14 @@ function openDayByDay() {
     };
     const readout = () => {
       const d = days[sel], e = d.entry, dl = e.dayLen;
-      lines[0].textContent = `${ymdText(d.ymd)} ${d.ymd.y}${sameYmd(d.ymd, today) ? " · today" : ""}`;
+      // No year here: it is on the line just above, and the clock tag needs the room at 320 px.
+      lines[0].textContent = `${ymdText(d.ymd)}${sameYmd(d.ymd, today) ? " · today" : ""}`;
+      if (d.off !== base) {
+        const tag = document.createElement("span");
+        tag.className = "dbd-tag";
+        tag.textContent = ` · clock ${ahead(d.off - base)}`;
+        lines[0].append(tag);
+      }
       const r = clock(d.rise), st = clock(d.set);
       lines[1].textContent = r && st ? `Sunrise ${r} · Sunset ${st}` : r ? `Sunrise ${r} · no sunset` : st ? `No sunrise · Sunset ${st}` : dl >= DAY - 30000 ? "The sun does not set." : "The sun does not rise.";
       lines[2].textContent = `Day ${len(dl)} · Night ${len(e.nightLen)}`;
@@ -740,7 +750,11 @@ function openDayByDay() {
     };
     const load = (y, keep) => {
       year = Math.max(1901, Math.min(2099, y));
-      days = daylightYear(place, year, spec(), fav, state.settings.highLat);
+      ({ base, days } = daylightYear(place, year, spec(), fav, state.settings.highLat));
+      // The bars leave out clock changes (owner's request); say so when there are any.
+      const most = Math.max(...days.map((d) => d.off - base));
+      caption.hidden = !most;
+      caption.textContent = most ? `Clock changes are left out so the curve stays smooth: the bars keep to ${offsetLabel(base)} all year. The times written are the clock's, marked “clock ${ahead(most)}” on the days it is ahead.` : "";
       const want = keep || shown;
       const i = days.findIndex((d) => d.ymd.m === want.m && d.ymd.d === want.d);
       sel = i >= 0 ? i : days.findIndex((d) => d.ymd.m === want.m && d.ymd.d === want.d - 1);
@@ -771,6 +785,8 @@ function openDayByDay() {
     });
     cv.addEventListener("pointerup", (ev) => { if (down && !down.drag) select(at(ev)); down = null; });
     cv.addEventListener("pointercancel", () => { down = null; });
+    // Quick taps on the bars must not zoom the page (iPhone double-tap).
+    cv.addEventListener("touchend", (ev) => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });
     cv.addEventListener("keydown", (ev) => {
       const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -30, PageDown: 30 }[ev.key];
       if (ev.key === "Home") select(0);

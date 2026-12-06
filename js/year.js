@@ -124,29 +124,40 @@ export function daylight(day) {
 
 const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 
-// Every civil day of a calendar year as a bar from 00:00 to 24:00 on the
-// local clock (the "Day by day" page). For each day: segs, the minutes after
-// midnight when the sun is up, as [from, to] pairs (two when the sunset of the
+// Every civil day of a calendar year as a bar from 00:00 to 24:00 (the "Day
+// by day" page). The bars are drawn at one offset for the whole year, the
+// smallest the zone uses that year (its standard or winter time): the owner
+// asked for clock changes such as summer time to be left out, as their jumps
+// broke the curve. Returns { base, days } with base that offset (minutes east
+// of UTC) and, for each day: segs, the minutes after midnight at the base
+// offset when the sun is up, as [from, to] pairs (two when the sunset of the
 // evening before comes after midnight, as in Iceland in June; [0, 1440] under
-// the midnight sun; none in the polar night); rise and set, that date's
-// sunrise and sunset in clock minutes (NaN when missing, above 1440 when after
-// midnight); entry and prev, the yearSeries entries of the day and the day
-// before (dayLen, nightLen...). Clock time, so the clock changes show as jumps.
+// the midnight sun; none in the polar night); rise and set, that date's sunrise
+// and sunset on the real clock, in clock minutes (NaN when missing, above 1440
+// when after midnight); off, the clock's offset that day; entry and prev, the
+// yearSeries entries of the day and the day before (dayLen, nightLen...).
 export function daylightYear(place, year, spec, method, highLat = "method") {
   const series = yearSeries(place, { y: year, m: 7, d: 2 }, spec, method, highLat, 185);
   const first = series.findIndex((e) => e.ymd.y === year && e.ymd.m === 1 && e.ymd.d === 1);
-  const out = [];
-  for (let k = 0; k < (isLeap(year) ? 366 : 365); k++) {
+  const n = isLeap(year) ? 366 : 365;
+  const offs = [];
+  for (let k = 0; k < n; k++) {
+    const { y, m, d } = series[first + k].ymd;
+    offs.push(offsetAt(spec, zonedToUtc(spec, y, m, d, 12)));
+  }
+  const base = Math.min(...offs);
+  const days = [];
+  for (let k = 0; k < n; k++) {
     const i = first + k, e = series[i], { y, m, d } = e.ymd;
-    const t0 = zonedToUtc(spec, y, m, d), t1 = zonedToUtc(spec, y, m, d + 1);
     const wall0 = Date.UTC(y, m - 1, d);
+    const t0 = wall0 - base * 60000, t1 = t0 + DAY;
     const clock = (t) => (Number.isFinite(t) ? (t + offsetAt(spec, t) * 60000 - wall0) / 60000 : NaN);
     const segs = [];
     for (const j of [i - 1, i, i + 1]) {
       const iv = daylight(series[j].day);
       if (!iv) continue;
       const a = Math.max(iv[0], t0), b = Math.min(iv[1], t1);
-      if (b > a) segs.push([clock(a), b >= t1 ? 1440 : clock(b)]);
+      if (b > a) segs.push([(a - t0) / 60000, (b - t0) / 60000]);
     }
     // Neighbouring solar days meet at solar midnight: join what touches.
     segs.sort((p, q) => p[0] - q[0]);
@@ -156,7 +167,7 @@ export function daylightYear(place, year, spec, method, highLat = "method") {
       if (last && g[0] - last[1] < 2) last[1] = Math.max(last[1], g[1]);
       else merged.push(g);
     }
-    out.push({ ymd: e.ymd, entry: e, prev: series[i - 1], segs: merged, rise: clock(e.day.sunrise), set: clock(e.day.sunset) });
+    days.push({ ymd: e.ymd, entry: e, prev: series[i - 1], segs: merged, rise: clock(e.day.sunrise), set: clock(e.day.sunset), off: offs[k] });
   }
-  return out;
+  return { base, days };
 }

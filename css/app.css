@@ -19,6 +19,10 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* No double-tap zoom anywhere (quick taps on the year arrows or a chart used to
+   zoom the page); pinch zoom still works. Elements with their own touch-action
+   (the graph, the map) keep it. */
+* { touch-action: manipulation; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { margin: 0; min-height: 100%; }
 body {
@@ -373,6 +377,8 @@ button.angle-now:active { background: rgba(255, 255, 255, 0.1); }
 .dbd-readout .l1 { font-size: 17px; font-weight: 700; color: var(--ink); }
 .dbd-readout .l2, .dbd-readout .l3 { font-size: 15px; color: var(--ink); }
 .dbd-readout .l4 { font-size: 14px; color: var(--ink-3); }
+.dbd-readout .dbd-tag { font-size: 15px; font-weight: 400; color: var(--ink-2); }
+.dbd-caption { margin: 8px 0 0; }
 .dbd-chart { margin: 0 -14px; }
 .dbd-chart canvas { display: block; touch-action: pan-y; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dbd-chart canvas:focus { outline: none; }
