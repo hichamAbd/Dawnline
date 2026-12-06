@@ -9,7 +9,24 @@
 // wins; before the first entry the phone's own data is used. To add a future
 // change (for example the EU ending seasonal clock changes), add an entry with
 // its start date and keep the older ones.
-export const TZ_RULES_UPDATED = "2026-11-20";
+export const TZ_RULES_UPDATED = "2026-12-01";
+
+// Greenland (most of it): falls back two hours on 31 October 2027 at 00:00
+// local (01:00 UTC), from -02/-01 to -03/-02, keeping EU summer time (clocks
+// change at 01:00 UTC on the last Sunday of March and of October). Announced
+// November 2026; in IANA's NEWS as an unreleased change. Phones may not carry
+// it yet, so the transitions are listed here up to 2037 (after that the last
+// entry, -03, would hold all year: extend or remove the list before then).
+const lastSundayUtc1 = (y, m) => {
+  const d = new Date(Date.UTC(y, m, 0, 1)); // last day of month m (1-12), 01:00 UTC
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+  return d.toISOString().replace(".000", "");
+};
+const GREENLAND_2027 = [{ from: "2027-10-31T01:00:00Z", offset: -180, note: "Back to -03/-02 (EU summer time kept)" }];
+for (let y = 2028; y <= 2037; y++) {
+  GREENLAND_2027.push({ from: lastSundayUtc1(y, 3), offset: -120, note: "Summer time" });
+  GREENLAND_2027.push({ from: lastSundayUtc1(y, 10), offset: -180, note: "Winter time" });
+}
 
 export const TZ_OVERRIDES = {
   // Morocco: decree 2.26.530 ended permanent GMT+1 and the Ramadan switches.
@@ -21,6 +38,8 @@ export const TZ_OVERRIDES = {
   "Africa/El_Aaiun": [
     { from: "2026-09-20T01:00:00Z", offset: 0, note: "Follows Morocco" },
   ],
+  "America/Nuuk": GREENLAND_2027,
+  "America/Scoresbysund": GREENLAND_2027,
 };
 
 // Main time zone(s) of each country, from the IANA zone.tab file
