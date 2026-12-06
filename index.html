@@ -45,8 +45,10 @@
       <div class="readout-sub">
         <span class="trend-line" id="trend"></span>
         <span class="date-row">
-          <button class="chip chip-now" id="nowBtn" type="button" hidden>Now</button>
+          <button class="chip chip-now off" id="nowBtn" type="button" tabindex="-1" aria-hidden="true">Now</button>
+          <button class="chip chip-step" id="prevDay" type="button" aria-label="Previous day">‹</button>
           <label class="chip date-chip"><span id="dateLabel"></span><input id="dateInput" type="date" aria-label="Pick a date"></label>
+          <button class="chip chip-step" id="nextDay" type="button" aria-label="Next day">›</button>
         </span>
       </div>
       <div class="moment-name" id="momentName" aria-live="polite"></div>

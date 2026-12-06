@@ -85,6 +85,14 @@ a { color: var(--accent); }
 }
 .chip::before { content: ""; position: absolute; inset: -6px -2px; } /* 44px touch target */
 .chip-now { background: var(--accent); color: #2a1d00; font-weight: 600; }
+/* ‹ › one day back or on, either side of the date. "Now" keeps its room while
+   hidden and the date chip is as wide as its longest label ("Wed 16 Sept"), so
+   the row never changes width: the readout never gains a line when scrubbing
+   starts or the date changes (below 375 px the date row has its own line). */
+.chip-step { justify-content: center; width: 36px; padding: 0; font-size: 21px; line-height: 1; }
+.chip-step::before { inset: -6px -4px; }
+.date-chip { justify-content: center; min-width: 110px; }
+.chip-now.off { visibility: hidden; }
 .date-chip input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; font-size: 16px; }
 /* Fajr, Isha and the night at the time shown */
 .status { margin: 12px 0 2px; padding: 0 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); }
@@ -306,11 +314,13 @@ button.angle-now:active { background: rgba(255, 255, 255, 0.1); }
 .readout .clock { grid-column: 2; grid-row: 1; font-size: 22px; font-weight: 600; text-align: right; }
 .readout .angle-now { grid-column: 1; grid-row: 1; justify-self: start; font-size: clamp(38px, 12vw, 46px); }
 .readout-sub { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 32px; }
-.trend-line { font-size: 15px; color: var(--ink-2); }
+/* Same room for "rising" and "setting", so the date chips wrap (or not) the
+   same way whichever word is shown: the graph never moves at solar noon. */
+.trend-line { min-width: 3.3em; font-size: 15px; color: var(--ink-2); }
 /* The name of the moment shown ("Sunrise", "Last third of the night") has its
    own line, kept even when empty, so landing on a moment never moves the graph. */
 .readout .moment-name { grid-column: 1 / -1; min-height: 19px; margin: -3px 0 0; font-size: 14.5px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.readout-sub .date-row { margin-left: auto; display: flex; gap: 6px; }
+.readout-sub .date-row { margin-left: auto; display: flex; gap: 4px; }
 
 /* Now line, drawn inside the graph, axis and bars SVGs (one unbroken line). */
 .axis { height: 40px; }
@@ -338,6 +348,14 @@ button.angle-now:active { background: rgba(255, 255, 255, 0.1); }
 .prayer-cell small { font-size: 12.5px; color: var(--ink-2); }
 .prayer-cell:active { background: rgba(255, 210, 122, 0.25); }
 .result-default { box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* "Go to an angle": a time of day */
+.time-row { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; }
+.time-input {
+  min-width: 7.5ch; min-height: 52px; font-size: 30px; font-weight: 300; padding: 4px 12px; border-radius: 14px;
+  border: 0.5px solid var(--glass-edge); background: rgba(255, 255, 255, 0.08); color: var(--ink);
+  font-variant-numeric: tabular-nums; font-family: inherit; color-scheme: dark;
+}
+.time-day { font-size: 15px; color: var(--ink-2); }
 
 /* "Day and night" page */
 .moments-more { margin-top: 4px; border-top: 0.5px solid var(--line); width: 100%; }

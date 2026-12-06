@@ -202,7 +202,10 @@ function renderCursor() {
   $("clock").textContent = fmt(t);
   $("dateLabel").textContent = ymdText(day.ymd);
   $("dateInput").value = ymdIso(day.ymd);
-  $("nowBtn").hidden = state.live;
+  const nowB = $("nowBtn");
+  nowB.classList.toggle("off", state.live);
+  nowB.tabIndex = state.live ? -1 : 0;
+  nowB.setAttribute("aria-hidden", String(state.live));
   const x = xOf(day, t, state.width);
   placeNowLine($("graph"), x, GRAPH_H, !state.live);
   placeNowLine($("axis"), x, AXIS_H, !state.live);
@@ -1047,7 +1050,7 @@ function openAngleSheet() {
   let below = true;
   openSheet(({ title, body, setDone }) => {
     title.textContent = "Go to an angle";
-    body.append(para("Type the sun's angle, or pick a prayer below."));
+    body.append(para("Type the sun's angle, pick a prayer, or choose a time of day below."));
     const row = document.createElement("div");
     row.className = "angle-input-row";
     const input = document.createElement("input");
@@ -1121,7 +1124,55 @@ function openAngleSheet() {
       grid.appendChild(b);
     }
 
-    body.append(row, seg, results, note, h3("Angles"), quick, h3(`Prayers · ★ ${fav.method.short}`), grid);
+    // A time of day (owner's request): that clock time within the day shown,
+    // so a time after midnight is the end of its night. The top-right button
+    // goes to whichever was changed last, the angle or the time.
+    const trow = document.createElement("div");
+    trow.className = "time-row";
+    const tin = document.createElement("input");
+    tin.type = "time";
+    tin.step = "60";
+    tin.className = "time-input";
+    tin.setAttribute("aria-label", "Time of day");
+    tin.value = fmt(state.cursor);
+    const tday = document.createElement("span");
+    tday.className = "time-day";
+    trow.append(tin, tday);
+    const tres = document.createElement("div");
+    tres.className = "angle-results";
+    const timeIn = (hh, mm) => {
+      const at = (ymd) => zonedToUtc(spec(), ymd.y, ymd.m, ymd.d, hh, mm);
+      let t = at(day.ymd);
+      if (t < day.start) t = at(addDays(day.ymd, 1));
+      else if (t >= day.end) t = at(addDays(day.ymd, -1));
+      return Math.max(day.start, Math.min(day.end, t));
+    };
+    function updateTime(apply) {
+      tres.replaceChildren();
+      const m = /^(\d{1,2}):(\d{2})/.exec(tin.value);
+      if (!m) { tday.textContent = ""; if (apply) update(); return; } // cleared: the angle has the button again
+      const t = timeIn(Number(m[1]), Number(m[2]));
+      const a = sunAltitude(t, lat, lon), up = sunAltitude(t + MIN, lat, lon) > a;
+      tday.textContent = ymdText(ymdOf(spec(), t));
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = apply ? "result result-default" : "result";
+      const l = document.createElement("span");
+      l.textContent = `Sun at ${degText(a)}, ${up ? "rising" : "setting"}`;
+      const tm = document.createElement("b");
+      tm.textContent = fmt(t);
+      b.append(l, tm);
+      b.addEventListener("click", () => { closeSheet(); jumpTo(t); });
+      tres.appendChild(b);
+      if (apply) {
+        results.querySelectorAll(".result-default").forEach((e) => e.classList.remove("result-default"));
+        setDone(`Go to ${fmt(t)}`, () => jumpTo(t));
+      }
+    }
+    tin.addEventListener("input", () => updateTime(true));
+    tin.addEventListener("change", () => updateTime(true));
+
+    body.append(row, seg, results, note, h3("Angles"), quick, h3(`Prayers · ★ ${fav.method.short}`), grid, h3("Time of day"), trow, tres);
 
     const value = () => {
       const s = input.value.trim().replace(",", ".").replace("−", "-");
@@ -1132,6 +1183,8 @@ function openAngleSheet() {
     let found = [];
     const nearest = (list) => list.reduce((a, b) => (Math.abs(b - state.cursor) < Math.abs(a - state.cursor) ? b : a));
     function update() {
+      // The angle (typed, a chip, below/above) takes the top-right button back from the time.
+      tres.querySelectorAll(".result-default").forEach((e) => e.classList.remove("result-default"));
       bBelow.setAttribute("aria-checked", String(below));
       bAbove.setAttribute("aria-checked", String(!below));
       results.replaceChildren();
@@ -1177,6 +1230,7 @@ function openAngleSheet() {
       jumpTo(t);
     });
     update();
+    updateTime(false);
   });
 }
 
@@ -1235,6 +1289,24 @@ function goLive() {
   state.live = true;
   state.ymd = null;
   rebuild();
+}
+
+// ‹ › on the main screen: the day before or after, at the same clock time
+// (the end of the night, after midnight, stays the end of the night).
+function stepDay(n) {
+  if (!state.day) return;
+  const p = localParts(spec(), state.cursor);
+  const off = Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(state.day.ymd.y, state.day.ymd.m - 1, state.day.ymd.d)) / DAY);
+  const ymd = addDays(state.day.ymd, n), c = addDays(ymd, off);
+  state.live = false;
+  state.ymd = ymd;
+  state.day = sunDay(state.settings.place, ymd, spec());
+  const t = zonedToUtc(spec(), c.y, c.m, c.d, p.hh, p.mm) + p.ss * 1000;
+  state.cursor = Math.max(state.day.start, Math.min(state.day.end, t));
+  state.rows = orderRows(timesFor(state.day));
+  hidePop();
+  renderStatic();
+  renderCursor();
 }
 
 function onDatePicked(v) {
@@ -1647,6 +1719,8 @@ function init() {
   $("placeBtn").addEventListener("click", () => openPlace());
   $("nowBtn").addEventListener("click", goLive);
   $("dateInput").addEventListener("change", (e) => onDatePicked(e.target.value));
+  $("prevDay").addEventListener("click", () => stepDay(-1));
+  $("nextDay").addEventListener("click", () => stepDay(1));
   $("bars").addEventListener("click", onBarsClick);
   $("night").addEventListener("click", onNightClick);
   $("nightInfo").appendChild(infoBtn("thirds"));
