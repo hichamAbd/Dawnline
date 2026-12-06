@@ -383,7 +383,8 @@ button.angle-now:active { background: rgba(255, 255, 255, 0.1); }
 .dbd-readout > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em; }
 .dbd-readout .l1 { font-size: 17px; font-weight: 700; color: var(--ink); }
 .dbd-readout .l2, .dbd-readout .l3 { font-size: 15px; color: var(--ink); }
-.dbd-readout .l4 { font-size: 14px; color: var(--ink-3); }
+.dbd-readout .l4, .dbd-readout .l6 { font-size: 14px; color: var(--ink-3); }
+.dbd-readout .l5 { margin-top: 4px; font-size: 15px; color: var(--ink); }
 .dbd-readout .dbd-tag { font-size: 15px; font-weight: 400; color: var(--ink-2); }
 .dbd-caption { margin: 8px 0 0; }
 .dbd-chart { margin: 0 -14px; }

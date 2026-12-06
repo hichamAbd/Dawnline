@@ -368,6 +368,32 @@ test("Day by day: Casablanca 2026 drawn at UTC+0, smooth through Ramadan and 20 
   assert.equal(ys[i].off, 0);
 });
 
+test("Day by day: each date's Islamic day runs from the Maghrib before it to its own (Paris 2026)", () => {
+  const DAY = 86400000;
+  const { days } = daylightYear({ lat: 48.8534, lon: 2.3488 }, 2026, PARIS, M.france12);
+  const at = (m, d) => days.find((x) => x.ymd.m === m && x.ymd.d === d);
+  // Monday 20 April begins at Sunday 19 April's Maghrib and ends at its own.
+  const mon = at(4, 20);
+  assert.equal(mon.prev.ymd.d, 19);
+  assert.equal(mon.entry.islDay, mon.entry.times.maghrib - mon.prev.times.maghrib);
+  assert.equal(mon.entry.islDay, mon.entry.day.sunset - mon.prev.day.sunset, "the same for every method");
+  // 1 January counts from 31 December of the year before.
+  assert.ok(Number.isFinite(days[0].entry.islDay) && Math.abs(days[0].entry.islDay - DAY) < 60000);
+  // Real time across the clock change: about 24 h + 1.5 min, not 25 h.
+  const mar29 = at(3, 29).entry.islDay - DAY;
+  assert.ok(mar29 > 60000 && mar29 < 120000, `29 Mar: ${mar29 / 1000} s`);
+  // The year's shortest and longest, as on the Day and night page.
+  let lo = days[0], hi = days[0];
+  for (const x of days) {
+    if (x.entry.islDay < lo.entry.islDay) lo = x;
+    if (x.entry.islDay > hi.entry.islDay) hi = x;
+  }
+  assert.deepEqual([lo.ymd.m, lo.ymd.d], [9, 20], "shortest on 20 Sep");
+  assert.ok(Math.abs(lo.entry.islDay - (DAY - 128000)) < 1500, `shortest ${(lo.entry.islDay - DAY) / 1000} s`);
+  assert.ok(hi.ymd.m === 2 && hi.ymd.d >= 2 && hi.ymd.d <= 17, `longest on ${hi.ymd.d}/${hi.ymd.m}`);
+  assert.ok(Math.abs(hi.entry.islDay - (DAY + 99000)) < 1500, `longest +${(hi.entry.islDay - DAY) / 1000} s`);
+});
+
 test("Day by day: sunset after midnight (Reykjavík, June), midnight sun and polar night (Tromsø)", () => {
   const rk = daylightYear({ lat: 64.1466, lon: -21.9426 }, 2026, { zone: "Atlantic/Reykjavik" }, M.mwl).days;
   const jun21 = rk.find((x) => x.ymd.m === 6 && x.ymd.d === 21);

@@ -114,6 +114,13 @@ const dateLong = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long
 const ymdText = (ymd) => dateFmt.format(new Date(Date.UTC(ymd.y, ymd.m - 1, ymd.d, 12)));
 const dayMonthFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const weekdayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+// "Sun 19": weekday and day of the month.
+const weekdayDay = (ymd) => `${weekdayFmt.format(new Date(Date.UTC(ymd.y, ymd.m - 1, ymd.d, 12)))} ${ymd.d}`;
+// An Islamic day's length as 24 h plus or minus the difference.
+const islLen = (ms) => {
+  const d = ms - DAY;
+  return Math.round(Math.abs(d) / 1000) === 0 ? "24 h" : `24 h ${d > 0 ? "+" : "−"} ${durS(d)}`;
+};
 const dayMonth = (ymd) => dayMonthFmt.format(new Date(Date.UTC(ymd.y, ymd.m - 1, ymd.d, 12)));
 const ymdIso = (ymd) => `${ymd.y}-${String(ymd.m).padStart(2, "0")}-${String(ymd.d).padStart(2, "0")}`;
 function methodSummary(m) {
@@ -443,11 +450,6 @@ function openDayNight() {
     const n = i - c;
     return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
   };
-  // An Islamic day's length as 24 h plus or minus the difference.
-  const islLen = (ms) => {
-    const d = ms - H24;
-    return Math.round(Math.abs(d) / 1000) === 0 ? "24 h" : `24 h ${d > 0 ? "+" : "−"} ${durS(d)}`;
-  };
   const stat = (parent, label, value, sub) => {
     const r = document.createElement("div");
     r.className = "stat";
@@ -632,7 +634,7 @@ function openDayByDay() {
 
   openSheet(({ title, body }) => {
     title.textContent = "Day by day";
-    body.append(para("One bar per day: 00:00 at the top, 24:00 at the bottom, gold from sunrise to sunset, dark at night. Drag along the bars or use ‹ › to read a day.", "note"));
+    body.append(para("One bar per day, 00:00 at the top to 24:00 at the bottom, gold while the sun is up. Under the bars, each date's Islamic day: from the Maghrib before it to its own. Drag or use ‹ › to read a day.", "note"));
     // The place, the year picked from a list, then ‹ › one day back or on
     // (into the year before or after at the ends). The arrows used to change
     // the year; the owner took them for day arrows, so day arrows they are.
@@ -668,7 +670,7 @@ function openDayByDay() {
     const ro = document.createElement("div");
     ro.className = "dbd-readout";
     ro.setAttribute("aria-live", "polite");
-    const lines = ["l1", "l2", "l3", "l4"].map((c) => { const e = document.createElement("div"); e.className = c; ro.append(e); return e; });
+    const lines = ["l1", "l2", "l3", "l4", "l5", "l6"].map((c) => { const e = document.createElement("div"); e.className = c; ro.append(e); return e; });
     const wrap = document.createElement("div");
     wrap.className = "dbd-chart";
     const cv = document.createElement("canvas");
@@ -701,6 +703,18 @@ function openDayByDay() {
       lines[2].textContent = `Day ${len(dl)} · Night ${len(e.nightLen)}`;
       const diff = dl - d.prev.dayLen;
       lines[3].textContent = !Number.isFinite(diff) ? "" : Math.abs(diff) < 1000 ? "About as long as the day before." : `${durS(diff)} ${diff > 0 ? "longer" : "shorter"} than the day before.`;
+      // The Islamic day of this date: from the Maghrib of the evening before
+      // (Monday 20 begins at Sunday 19's Maghrib), in real time.
+      const m0 = d.prev.times.maghrib, m1 = e.times.maghrib;
+      const at = (ms) => `${weekdayDay(ymdOf(spec(), ms))} at ${hhmm(spec(), ms)}`;
+      if (Number.isFinite(e.islDay) && Number.isFinite(m0) && Number.isFinite(m1)) {
+        lines[4].textContent = `Maghrib to Maghrib: ${islLen(e.islDay)}`;
+        lines[5].textContent = `${at(m0)} → ${at(m1)}`;
+      } else {
+        const none = [!Number.isFinite(d.prev.day.sunset) && weekdayDay(d.prev.ymd), !Number.isFinite(e.day.sunset) && weekdayDay(d.ymd)].filter(Boolean);
+        lines[4].textContent = "Maghrib to Maghrib: none";
+        lines[5].textContent = `No sunset on ${none.join(" or ")}, so no Maghrib.`;
+      }
       prevB.disabled = year <= 1901 && sel === 0;
       nextB.disabled = year >= 2099 && sel === days.length - 1;
     };
@@ -780,14 +794,14 @@ function openDayByDay() {
       // The bars leave out clock changes (owner's request); say so when there are any.
       const most = Math.max(...days.map((d) => d.off - base));
       caption.hidden = !most;
-      caption.textContent = most ? `Clock changes are left out so the curve stays smooth: the bars keep to ${offsetLabel(base)} all year. The times written are the clock's, marked “clock ${ahead(most)}” on the days it is ahead.` : "";
+      caption.textContent = most ? `Clock changes are left out so the curve stays smooth: the bars keep to ${offsetLabel(base)} all year. The times written are the clock's, marked “clock ${ahead(most)}” on the days it is ahead. Maghrib to Maghrib counts real time, so a clock change does not add or take away an hour.` : "";
       const want = keep || shown;
       const i = days.findIndex((d) => d.ymd.m === want.m && d.ymd.d === want.d);
       sel = i >= 0 ? i : days.findIndex((d) => d.ymd.m === want.m && d.ymd.d === want.d - 1);
       if (sel < 0) sel = 0;
       mark = days.findIndex((d) => sameYmd(d.ymd, shown));
       ysel.value = String(year);
-      cv.setAttribute("aria-label", `One bar per day of ${year}, gold from sunrise to sunset. Left and right arrow keys move from day to day.`);
+      cv.setAttribute("aria-label", `One bar per day of ${year}, gold from sunrise to sunset, and under them each day's length from Maghrib to Maghrib. Left and right arrow keys move from day to day.`);
       renderStats();
       readout();
       draw();

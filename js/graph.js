@@ -401,12 +401,15 @@ export function drawIslamicDayChart(svg, series, c, opts) {
 // the bar read out, the day shown on the main screen, -1 for none), font }.
 // Returns pick(x) -> day index under x (CSS px from the canvas's left edge).
 // The 1-pixel gaps are a shade of the bar's own colours, so the gold stays bright.
-export const DAYBARS = { top: 13, plot: 312, bottom: 26, night: "#081029", day: "#ffd27a", nightGap: "#121c3f", dayGap: "#c9a45f" };
+// Under the months, a strip of each date's Islamic day (Maghrib to Maghrib)
+// against 24 h, in the same columns: islCap for its caption, isl its height.
+export const DAYBARS = { top: 13, plot: 312, bottom: 26, islCap: 24, isl: 64, islBottom: 6, night: "#081029", day: "#ffd27a", nightGap: "#121c3f", dayGap: "#c9a45f", islBar: "#dfe6ff", islGap: "#7d89b0" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export function drawDayBars(canvas, days, opts) {
   const { width: W, sel = -1, mark = -1, font = "sans-serif" } = opts;
-  const { top, plot, bottom } = DAYBARS;
-  const H = top + plot + bottom;
+  const { top, plot, bottom, islCap, isl } = DAYBARS;
+  const S0 = top + plot + bottom + islCap; // top of the Islamic-day strip (CSS px)
+  const H = S0 + isl + DAYBARS.islBottom;
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
   if (canvas.width !== cw) canvas.width = cw;
@@ -442,8 +445,38 @@ export function drawDayBars(canvas, days, opts) {
     if (k) paint(a, k, DAYBARS.nightGap, DAYBARS.dayGap, days[i].segs);
     paint(a, xr(i) - a, DAYBARS.night, DAYBARS.day, days[i].segs);
   }
+  const hair = Math.max(1, Math.round(dpr / 2));
   ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-  for (const h of [6, 12, 18]) ctx.fillRect(x0, y(h * 60), plotW, Math.max(1, Math.round(dpr / 2)));
+  for (const h of [6, 12, 18]) ctx.fillRect(x0, y(h * 60), plotW, hair);
+  // The Islamic day of each date, from the Maghrib before it to its own, as
+  // its gap from 24 h: up when longer, down when shorter.
+  const D24 = 86400000;
+  let r = 0;
+  for (const d of days) {
+    const v = d.entry.islDay - D24;
+    if (Number.isFinite(v)) r = Math.max(r, Math.abs(v));
+  }
+  const RR = Math.max(r * 1.15, 20000);
+  const S = Math.round(S0 * dpr), SH = Math.round(isl * dpr);
+  const yi = (ms) => S + Math.round((0.5 - Math.max(-0.5, Math.min(0.5, (ms - D24) / (2 * RR)))) * SH);
+  const z = yi(D24);
+  ctx.fillStyle = DAYBARS.night;
+  ctx.fillRect(x0, S, plotW, SH);
+  for (let i = 0; i < N; i++) {
+    const v = days[i].entry.islDay;
+    if (!Number.isFinite(v)) continue;
+    const yv = yi(v), ya = Math.min(z, yv), hh = Math.max(hair, Math.abs(yv - z));
+    const a = xl(i);
+    if (k) { ctx.fillStyle = DAYBARS.islGap; ctx.fillRect(a, ya, k, hh); }
+    ctx.fillStyle = DAYBARS.islBar;
+    ctx.fillRect(a, ya, xr(i) - a, hh);
+  }
+  const step = [10, 20, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200].map((q) => q * 1000).find((q) => Math.floor(RR / q) <= 1) || 7200000;
+  const nSteps = Math.floor(RR / step);
+  for (let q = -nSteps; q <= nSteps; q++) {
+    ctx.fillStyle = q ? "rgba(255, 255, 255, 0.22)" : "rgba(255, 210, 122, 0.85)";
+    ctx.fillRect(x0, yi(D24 + q * step), plotW, hair);
+  }
   // CSS pixels from here
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const L = x0 / dpr, R = (x0 + plotW) / dpr, B = top + plot;
@@ -451,14 +484,19 @@ export function drawDayBars(canvas, days, opts) {
   // Hour labels inside the left edge, on a dark tab so they read over the gold.
   ctx.font = `600 10px ${font}`;
   ctx.textBaseline = "middle";
-  for (const h of [0, 6, 12, 18, 24]) {
-    const t = String(h).padStart(2, "0");
-    const yy = h === 0 ? top + 7 : h === 24 ? B - 7 : top + (h / 24) * plot;
+  const tab = (t, yy, color = "rgba(255, 255, 255, 0.85)") => {
     const tw = ctx.measureText(t).width;
     ctx.fillStyle = "rgba(6, 11, 30, 0.78)";
     ctx.fillRect(L + 2, yy - 6.5, tw + 6, 13);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.fillStyle = color;
     ctx.fillText(t, L + 5, yy + 0.5);
+  };
+  for (const h of [0, 6, 12, 18, 24]) tab(String(h).padStart(2, "0"), h === 0 ? top + 7 : h === 24 ? B - 7 : top + (h / 24) * plot);
+  // The strip's scale: "24 h" on its gold line, then the steps either side.
+  const unit = (ms) => { const q = ms / 1000; return q < 60 ? `${q} s` : q < 3600 ? `${q / 60} min` : `${q / 3600} h`; };
+  for (let q = nSteps; q >= -nSteps; q--) {
+    const yy = Math.min(S0 + isl - 7, Math.max(S0 + 7, yi(D24 + q * step) / dpr));
+    tab(q ? `${q > 0 ? "+" : "\u2212"}${unit(Math.abs(q) * step)}` : "24 h", yy, q ? "rgba(255, 255, 255, 0.85)" : DAYBARS.day);
   }
   // Months under the bars.
   ctx.font = `500 10.5px ${font}`;
@@ -474,6 +512,14 @@ export function drawDayBars(canvas, days, opts) {
     const end = j < N ? xl(j) : xr(N - 1);
     ctx.fillText(MONTHS[days[i].ymd.m - 1], (xl(i) + end) / 2 / dpr, B + 17);
   }
+  // The strip's caption, between the months and the strip.
+  ctx.font = `500 11px ${font}`;
+  ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
+  const spaced = "letterSpacing" in ctx;
+  if (spaced) ctx.letterSpacing = "0.6px";
+  ctx.fillText("ISLAMIC DAY · MAGHRIB TO MAGHRIB", L + 2, S0 - 7);
+  if (spaced) ctx.letterSpacing = "0px";
   // Markers above the bars: the day shown on the main screen in gold, the day
   // read out in white, with an outline round its bar.
   const tri = (i, color) => {
@@ -492,6 +538,7 @@ export function drawDayBars(canvas, days, opts) {
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 1.25;
     ctx.strokeRect(a - 1.6, top - 3, b - a + 3.2, plot + 6);
+    ctx.strokeRect(a - 1.6, S0 - 3, b - a + 3.2, isl + 6);
     tri(sel, sel === mark ? DAYBARS.day : "#fff");
   }
   return {
