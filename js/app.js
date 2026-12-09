@@ -253,7 +253,10 @@ function renderStatus(t) {
   // Keep "1 h 42 min" and "★ 07:12" on one line.
   const nb = (x) => x.replace(/ /g, "\u00a0");
   const star = (v) => nb(`★ ${fmt(v)}`);
-  const soon = (r, key) => (r ? `${r.method.short} ${fmt(r.times[key])}, in ${nb(dur(r.times[key] - t))}.` : "—");
+  // Seconds under a minute ("in 40 s"): "less than a minute" made the line
+  // wrap onto a third line at 320 px and moved the graph.
+  const left = (ms) => nb(ms < MIN ? `${Math.min(59, Math.max(1, Math.round(ms / 1000)))} s` : dur(ms));
+  const soon = (r, key) => (r ? `${r.method.short} ${fmt(r.times[key])}, in ${left(r.times[key] - t)}.` : "—");
   const spread = (list) => { const v = list.filter(Number.isFinite); return v.length ? `${fmt(Math.min(...v))} to ${fmt(Math.max(...v))}` : "—"; };
 
   let fajr, isha;
@@ -279,9 +282,10 @@ function renderStatus(t) {
     head.append(k, badge);
     const v = document.createElement("div");
     v.className = "status-v";
-    v.textContent = txt;
+    v.append(txt);
     r.append(head, v);
     box.append(r);
+    return v;
   };
   const count = (c) => {
     const b = document.createElement("b");
@@ -339,6 +343,38 @@ function renderStatus(t) {
       : tonight ? `Daytime. Night from Maghrib ${star(tonight[0])}.` : "No night to divide here on this day.";
   }
   row("Night", mini, night);
+
+  // The fast of the day shown, for the favourite (owner's request): Fajr to
+  // Maghrib, its length as the times are written, and how far the time shown
+  // is into it. Length and times on the first line, where the time shown is
+  // on the second; below 375 px the first line wraps, and the row keeps room
+  // for three lines there, so the panel keeps its height.
+  const f0 = fav.times.fajr, f1 = fav.times.maghrib;
+  if (Number.isFinite(f0) && Number.isFinite(f1) && f1 > f0) {
+    const len = (Math.round(f1 / MIN) - Math.round(f0 / MIN)) * MIN;
+    const est = fav.times.est && fav.times.est.fajr ? "≈\u00a0" : "";
+    const frac = Math.min(1, Math.max(0, (t - f0) / (f1 - f0)));
+    const bar = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    bar.setAttribute("class", "fast-mini");
+    bar.setAttribute("viewBox", "0 0 40 8");
+    const rect = (w, cls) => {
+      const rc = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rc.setAttribute("width", w);
+      rc.setAttribute("height", 8);
+      rc.setAttribute("rx", 2);
+      if (cls) rc.setAttribute("class", cls);
+      bar.append(rc);
+    };
+    rect(40);
+    if (t >= f1) rect(40, "done");
+    else if (t >= f0) rect(Math.max(2, 40 * frac), "now");
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", t < f0 ? "Not begun" : t < f1 ? `${Math.round(frac * 100)}% done` : "Ended");
+    const where = t < f0 ? `Starts in ${left(f0 - t)}.` : t < f1 ? `${left(f1 - t)} to Maghrib.` : "Ended at Maghrib.";
+    const txt = strong("", est + nb(dur(len)), `, ${nb(`★ ${fmt(f0)} → ${fmt(f1)}`)}`);
+    txt.append(document.createElement("br"), text(where));
+    row("Fast", bar, txt).classList.add("status-fast");
+  }
 }
 function text(s) { return document.createTextNode(s); }
 function strong(a, b, c) {

@@ -109,6 +109,13 @@ a { color: var(--accent); }
 .thirds-mini { display: block; width: 40px; height: 8px; margin-top: 4px; }
 .thirds-mini rect { fill: rgba(255, 255, 255, 0.2); }
 .thirds-mini rect.now { fill: var(--accent); }
+/* The fast: the day's length in bold, and a bar filling from Fajr to Maghrib. */
+.status-v b { color: var(--ink); font-weight: 600; }
+.fast-mini { display: block; width: 40px; height: 8px; margin-top: 4px; }
+.fast-mini rect { fill: rgba(255, 255, 255, 0.2); }
+.fast-mini rect.now { fill: var(--accent); }
+.fast-mini rect.done { fill: rgba(255, 255, 255, 0.55); }
+@media (max-width: 374px) { .status-v.status-fast { min-height: calc(3 * 1.4em + 2px); } }
 .pills { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 4px 2px; }
 .pill { font-size: 12px; line-height: 1; padding: 5px 8px; border-radius: 11px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
 .pill.on { background: rgba(255, 255, 255, 0.88); color: #16244f; border-color: transparent; font-weight: 600; }
