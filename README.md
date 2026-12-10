@@ -15,6 +15,7 @@ Where the sun is, and what each Islamic prayer-time convention gives for every p
 - The sun's angle at that moment, and a panel that says whether Fajr and Isha have begun (how many methods, and when the next one starts), which third of the night it is, and the day's fast by your favourite method: from Fajr to Maghrib, how long it lasts and how much is left.
 - The night from Maghrib to Fajr in three equal thirds, drawn under the hours, with the current third highlighted; tap where one third meets the next to go there.
 - One bar per method on the same time axis: Morocco (Habous), France 12° (Musulmans de France), France 15°, Grande Mosquée de Paris, Istanbul 2021, Muslim World League, Umm al-Qura, ISNA, Egypt, Karachi and Diyanet. Your favourite comes first with its times written; tap any mark for its time and its gap from your favourite.
+- The moon at the time shown, drawn as it looks from the place (its lit side turned to the sun, faint when it is below the horizon): its phase, how much of it is lit, its age since the new moon, its height and direction, its angle to the sun, moonrise and moonset. Below it the lunar month, each day's moon at the same time of day, and the times of the new moon, quarters and full moon. Computed on the phone with Jean Meeus's methods.
 - Key moments: solar noon, solar midnight, sunrise, sunset, day length, civil, nautical and astronomical twilight.
 - Short explanations with sources: true and false dawn, red and white twilight, the Asr shadow rule, the French angles, summer rules, refraction and more.
 - Pick the place with GPS (only when you tap "Locate me") or on an offline map.
@@ -25,7 +26,7 @@ Only four things, in this browser's storage on your phone: the place, your favou
 
 ## Credits
 
-- Sun position: NOAA / Jean Meeus, *Astronomical Algorithms*. Prayer-time formulas: [PrayTimes](https://praytimes.org/calculation).
+- Sun position: NOAA / Jean Meeus, *Astronomical Algorithms*. Moon: the same book, chapters 47 to 49 (position, phase, bright limb, phases). Prayer-time formulas: [PrayTimes](https://praytimes.org/calculation).
 - Country borders and towns outside France and Morocco: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
 - Towns in France and Morocco: [GeoNames](https://www.geonames.org/) (CC BY 4.0), via the all-the-cities data file.
 - Time zones: the [IANA time zone database](https://www.iana.org/time-zones).

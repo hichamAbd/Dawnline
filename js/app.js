@@ -6,7 +6,8 @@ import { sunDay, methodTimes, PRAYERS, PRAYER_NAMES, sunMoments, timesAtAltitude
 import { hhmm, offsetAt, offsetLabel, localParts, zonedToUtc, hijriLabel, ymdOf } from "./tz.js";
 import { yearSeries, turningPoints, yearlyExtremes, around, daylightYear } from "./year.js";
 import { sunAltitude } from "./astro.js";
-import { drawGraph, drawSun, drawAxis, drawNight, drawBars, drawMoments, drawPrayerDiagram, drawYearChart, drawIslamicDayChart, placeNowLine, WINDOW_COLORS, xOf, tOf, drawDayBars } from "./graph.js";
+import { drawGraph, drawSun, drawAxis, drawNight, drawBars, drawMoments, drawPrayerDiagram, drawYearChart, drawIslamicDayChart, placeNowLine, WINDOW_COLORS, xOf, tOf, drawDayBars, moonBig, moonSmall } from "./graph.js";
+import { moonAt, lunation, moonRiseSet, phaseName, PHASES } from "./moon.js";
 import { skyFor } from "./sky.js";
 import { loadGeo, describePlace, zoneFor } from "./geo.js";
 import { mountMap } from "./map.js";
@@ -181,6 +182,7 @@ function renderStatic() {
   state.names = b.names;
   $("graph").setAttribute("aria-label", `Sun altitude through ${ymdText(day.ymd)} at ${place.name}`);
   renderMoments();
+  renderMoonStatic();
   hidePop();
 }
 
@@ -218,6 +220,10 @@ function renderCursor() {
   placeNowLine($("bars"), x, state.barsHeight || 0, !state.live);
   paintSky(alt);
   renderStatus(t);
+  // The Moon card only while it is on screen (it is out of view while the
+  // graph is dragged): otherwise it catches up when it comes into view.
+  if (moonSeen) renderMoonCursor(t);
+  else if (state.moon) state.moon.stale = true;
 }
 
 function paintSky(alt) {
@@ -470,6 +476,167 @@ function moreLink(text, onClick, cls = "") {
   b.textContent = text;
   b.addEventListener("click", onClick);
   return b;
+}
+
+// ---------- the Moon card ----------
+// The moon at the time shown as seen from the place (up is overhead, so the
+// lit side leans towards the sun; faint below the horizon) with its facts,
+// then the lunar month, each day drawn at the same clock time, and the
+// month's phases. Computed by js/moon.js.
+const RAD = Math.PI / 180;
+const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+const MOON_R = 50;
+const SVG_NS = "http://www.w3.org/2000/svg";
+// Share of the disc lit, never rounded up to a full or empty moon.
+function litText(f) {
+  const p = f * 100;
+  if (p >= 99.995) return "100%";
+  const dp = p < 1 ? 2 : 1;
+  return `${(Math.floor(p * 10 ** dp) / 10 ** dp).toFixed(dp)}%`;
+}
+function ageText(ms) {
+  const h = Math.floor(ms / 3600000);
+  return h < 24 ? `${h}\u00a0h ${Math.floor((ms % 3600000) / MIN)}\u00a0min` : `${Math.floor(h / 24)}\u00a0d ${h % 24}\u00a0h`;
+}
+// Screen rotation of the bright limb (clockwise from the right) from its
+// angle counterclockwise from up.
+const limbRot = (tilt) => Math.atan2(-Math.cos(tilt * RAD), -Math.sin(tilt * RAD)) / RAD;
+const moonUp = (m) => m.alt + 34 / 60 + m.semi > 0; // upper edge above the horizon, with refraction
+function mk(tag, cls, txt) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+}
+function timeButton(t, onClick) {
+  const b = mk("button", "tbtn", fmt(t));
+  b.type = "button";
+  b.setAttribute("aria-label", `Go to ${fmt(t)}`);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderMoonStatic() {
+  const box = $("moonCard");
+  box.replaceChildren();
+  const d = state.day, { lat, lon } = state.settings.place;
+  const L = lunation(d.noon);
+  const tt = mk("span");
+  const title = mk("div", "card-title");
+  title.append(tt, infoBtn("moon"));
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "moon-big");
+  svg.setAttribute("role", "img");
+  const big = moonBig(svg, MOON_R);
+  const name = mk("div", "moon-name"), pct = mk("div", "moon-pct"), age = mk("div", "moon-age");
+  const facts = mk("div", "moon-facts");
+  facts.append(name, pct, age);
+  const top = mk("div", "moon-top");
+  top.append(svg, facts);
+  box.append(title, top);
+  const row = (k, cls) => {
+    const r = mk("div", `moment-row${cls ? ` ${cls}` : ""}`);
+    const v = mk("span", "v");
+    r.append(mk("span", "k", k), v);
+    box.appendChild(r);
+    return v;
+  };
+  const altV = row("Height"), elongV = row("Angle to the sun");
+  // Moonrise and moonset on the day shown (solar midnight to solar midnight).
+  const ev = moonRiseSet(d.start, d.end, lat, lon);
+  for (const [k, rise] of [["Moonrise", true], ["Moonset", false]]) {
+    const v = row(k);
+    const ts = ev.filter((e) => e.rise === rise).map((e) => e.t);
+    if (!ts.length) v.textContent = ev.length ? "None this day" : moonUp(moonAt(d.noon, lat, lon)) ? "Up all day" : "Below all day";
+    ts.forEach((t, i) => { if (i) v.append(text(" · ")); v.append(timeButton(t, () => jumpTo(t))); });
+  }
+  // The lunar month: from the new moon's date to the next new moon's.
+  const calT = mk("span");
+  const calTitle = mk("div", "card-title moon-cal-title");
+  calTitle.append(calT);
+  const grid = mk("div", "moon-grid");
+  grid.setAttribute("role", "group");
+  grid.setAttribute("aria-label", "The lunar month, a day at a time");
+  for (const w of ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]) grid.append(mk("span", "moon-wd", w));
+  const first = ymdOf(spec(), L.newMoon), last = ymdOf(spec(), L.nextNew);
+  const lead = (new Date(Date.UTC(first.y, first.m - 1, first.d)).getUTCDay() + 6) % 7;
+  for (let i = 0; i < lead; i++) grid.append(mk("span"));
+  const today = ymdOf(spec(), Date.now());
+  const cells = [];
+  // Each local date's offset when it has no clock change (null when it has):
+  // the days' instants then need no time-zone lookups while dragging.
+  const offs = [];
+  for (let i = -1, n = dayDiff(last, first); i <= n + 2; i++) {
+    const a = addDays(first, i), b = addDays(first, i + 1);
+    const o1 = offsetAt(spec(), zonedToUtc(spec(), a.y, a.m, a.d)), o2 = offsetAt(spec(), zonedToUtc(spec(), b.y, b.m, b.d) - 1);
+    offs.push(o1 === o2 ? o1 : null);
+  }
+  for (let i = 0, n = dayDiff(last, first); i <= n; i++) {
+    const ymd = addDays(first, i);
+    const b = mk("button", "moon-cell");
+    b.type = "button";
+    const s = document.createElementNS(SVG_NS, "svg");
+    s.setAttribute("aria-hidden", "true");
+    const disc = moonSmall(s, 11);
+    b.append(s, mk("span", "moon-num", i === 0 || ymd.d === 1 ? dayMonth(ymd) : String(ymd.d)));
+    if (sameYmd(ymd, d.ymd)) { b.classList.add("on"); b.setAttribute("aria-current", "date"); }
+    if (sameYmd(ymd, today)) b.classList.add("today");
+    b.addEventListener("click", () => stepDay(dayDiff(ymd, state.day.ymd)));
+    grid.append(b);
+    cells.push({ i, ymd, disc, b, label: ymdText(ymd), lit: "" });
+  }
+  box.append(calTitle, grid);
+  // Its phases: tap a time to go there.
+  for (const [key, label] of PHASES) {
+    const t = L[key];
+    const v = row(label, t >= d.start && t < d.end ? "moon-phase-now" : "");
+    v.append(text(`${ymdText(ymdOf(spec(), t))} · `), timeButton(t, () => goToInstant(t)));
+  }
+  state.moon = { L, svg, big, name, pct, age, altV, elongV, tt, calT, cells, offs, stale: true };
+}
+let moonSeen = typeof IntersectionObserver === "undefined";
+function watchMoonCard() {
+  if (moonSeen) return;
+  new IntersectionObserver((entries) => {
+    moonSeen = entries[entries.length - 1].isIntersecting;
+    if (moonSeen && state.moon && state.moon.stale && state.day) renderMoonCursor(state.cursor);
+  }, { rootMargin: "400px 0px" }).observe($("moonCard"));
+}
+
+function renderMoonCursor(t) {
+  const M = state.moon;
+  if (!M) return;
+  const { lat, lon } = state.settings.place;
+  const m = moonAt(t, lat, lon);
+  const up = moonUp(m);
+  M.big.set(Math.cos(m.phaseAngle * RAD), limbRot(m.tilt));
+  M.svg.classList.toggle("below", !up);
+  const L = t >= M.L.newMoon && t < M.L.nextNew ? M.L : lunation(t);
+  const nm = phaseName(t, L);
+  M.name.textContent = nm;
+  M.pct.replaceChildren(text(litText(m.lit)), mk("small", "", "lit"));
+  M.age.textContent = `Age ${ageText(t - L.newMoon)}`;
+  M.altV.textContent = up ? `${degText(m.alt)} · ${COMPASS[Math.round(m.az / 22.5) % 16]}` : `${degText(m.alt)} · below the horizon`;
+  M.elongV.textContent = `${m.elong.toFixed(1)}°`;
+  M.svg.setAttribute("aria-label", `${nm}, ${litText(m.lit)} lit${up ? "" : ", below the horizon"}`);
+  const clock = fmt(t);
+  M.tt.textContent = `The moon at ${clock}`;
+  M.calT.textContent = `Lunar month · each day at ${clock}`;
+  // Each day at the same clock time (as sameClockOn), lit side to the right
+  // while waxing (to the left south of the equator).
+  const south = lat < 0;
+  const p = localParts(spec(), t);
+  const shift = dayDiff(p, state.day.ymd);
+  const ms = ((p.hh * 60 + p.mm) * 60 + p.ss) * 1000;
+  for (const c of M.cells) {
+    const day = addDays(c.ymd, shift), o = M.offs[c.i + shift + 1];
+    const ct = o != null ? Date.UTC(day.y, day.m - 1, day.d) + ms - o * MIN : zonedToUtc(spec(), day.y, day.m, day.d, p.hh, p.mm) + p.ss * 1000;
+    const cm = moonAt(ct, lat, lon);
+    c.disc.set(Math.cos(cm.phaseAngle * RAD), cm.waxing !== south ? 0 : 180);
+    const lit = litText(cm.lit);
+    if (lit !== c.lit) { c.lit = lit; c.b.setAttribute("aria-label", `${c.label}: ${lit} lit`); }
+  }
+  M.stale = false;
 }
 
 // ---------- "Day and night": the yearly cycle, by the sun and the Islamic day ----------
@@ -1331,13 +1498,34 @@ function goLive() {
 // (the end of the night, after midnight, stays the end of the night).
 function stepDay(n) {
   if (!state.day) return;
-  const p = localParts(spec(), state.cursor);
-  const off = Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(state.day.ymd.y, state.day.ymd.m - 1, state.day.ymd.d)) / DAY);
-  const ymd = addDays(state.day.ymd, n), c = addDays(ymd, off);
+  const ymd = addDays(state.day.ymd, n);
+  const t = sameClockOn(ymd);
   state.live = false;
   state.ymd = ymd;
   state.day = sunDay(state.settings.place, ymd, spec());
-  const t = zonedToUtc(spec(), c.y, c.m, c.d, p.hh, p.mm) + p.ss * 1000;
+  state.cursor = Math.max(state.day.start, Math.min(state.day.end, t));
+  state.rows = orderRows(timesFor(state.day));
+  hidePop();
+  renderStatic();
+  renderCursor();
+}
+
+// The cursor's clock time on the day `ymd` (as ‹ › go: a time after midnight
+// stays at the end of that day's night).
+function sameClockOn(ymd) {
+  const p = localParts(spec(), state.cursor);
+  const off = Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(state.day.ymd.y, state.day.ymd.m - 1, state.day.ymd.d)) / DAY);
+  const c = addDays(ymd, off);
+  return zonedToUtc(spec(), c.y, c.m, c.d, p.hh, p.mm) + p.ss * 1000;
+}
+const dayDiff = (a, b) => Math.round((Date.UTC(a.y, a.m - 1, a.d) - Date.UTC(b.y, b.m - 1, b.d)) / DAY);
+
+// Any instant, on whichever day holds it (the Moon card's phases).
+function goToInstant(t) {
+  if (t >= state.day.start && t < state.day.end) { jumpTo(t); return; }
+  state.live = false;
+  state.day = dayFor(t);
+  state.ymd = state.day.ymd;
   state.cursor = Math.max(state.day.start, Math.min(state.day.end, t));
   state.rows = orderRows(timesFor(state.day));
   hidePop();
@@ -1765,6 +1953,7 @@ function init() {
   document.addEventListener("click", (e) => { if (!e.target.closest("#pop") && !e.target.closest("#bars")) hidePop(); });
   $("sheet").addEventListener("cancel", (e) => { e.preventDefault(); if (stack.length && stack[stack.length - 1].closable) closeSheet(); });
   setupScrub();
+  watchMoonCard();
   darkQuery.addEventListener("change", () => state.day && renderCursor());
   let lastW = 0;
   new ResizeObserver(() => {

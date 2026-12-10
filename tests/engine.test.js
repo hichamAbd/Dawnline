@@ -409,3 +409,101 @@ test("Day by day: sunset after midnight (Reykjavík, June), midnight sun and pol
   assert.ok(day(1, 20).segs.length === 1 && day(1, 20).segs[0][1] - day(1, 20).segs[0][0] < 180, "the sun back for a little while around noon");
   for (const x of tr) for (const [a, b] of x.segs) assert.ok(a >= 0 && b <= 1440 && b > a, `${x.ymd.m}/${x.ymd.d}`);
 });
+
+// ---------- the moon (js/moon.js) ----------
+import { moonEcliptic, moonPosition, phaseJde, lunation, moonAt, moonRiseSet, phaseName, deltaT } from "../js/moon.js";
+
+test("Moon: Meeus example 47.a (12 April 1992, 0h TD), every sum and the apparent place", () => {
+  const m = moonEcliptic(2448724.5);
+  assert.ok(Math.abs(m.sums.sl - -1127527) < 1, `Σl ${m.sums.sl}`);
+  assert.ok(Math.abs(m.sums.sb - -3229126) < 1, `Σb ${m.sums.sb}`);
+  assert.ok(Math.abs(m.sums.sr - -16590875) < 1, `Σr ${m.sums.sr}`);
+  assert.ok(Math.abs(m.lambda - 133.162655) < 1e-6 && Math.abs(m.beta - -3.229126) < 1e-6, `λ ${m.lambda} β ${m.beta}`);
+  assert.ok(Math.abs(m.dist - 368409.7) < 0.1, `Δ ${m.dist}`);
+  const td = (2448724.5 - 2440587.5) * 86400000;
+  const p = moonPosition(td - deltaT(td) * 1000);
+  // Nutation to about 0.5" (Meeus used the full series).
+  assert.ok(Math.abs(p.ra - 134.68847) < 0.0002 && Math.abs(p.dec - 13.768368) < 0.0002, `α ${p.ra} δ ${p.dec}`);
+});
+
+test("Moon: Meeus examples 49.a and 49.b, instants of the phases", () => {
+  assert.ok(Math.abs(phaseJde(-283) - 2443192.65118) < 0.00001, "new moon of February 1977");
+  assert.ok(Math.abs(phaseJde(544.75) - 2467636.49186) < 0.00001, "first last quarter of 2044");
+});
+
+test("Moon: phases match published almanac times to the minute (UT)", () => {
+  const published = [
+    ["2000-01-06T18:14Z", "newMoon"], ["2017-08-21T18:30Z", "newMoon"], ["2024-04-08T18:21Z", "newMoon"],
+    ["2026-02-17T12:01Z", "newMoon"], ["2026-08-12T17:37Z", "newMoon"], ["2025-03-14T06:55Z", "fullMoon"],
+    ["2025-09-07T18:09Z", "fullMoon"], ["2026-03-03T11:38Z", "fullMoon"],
+  ];
+  for (const [iso, key] of published) {
+    const t = Date.parse(iso);
+    const L = lunation(t + 3600000);
+    assert.equal(Math.round(L[key] / 60000) * 60000, t, `${key} ${iso}: got ${new Date(L[key]).toISOString()}`);
+  }
+});
+
+test("Moon: lunations hold the instant, phases in order, 29.2 to 29.9 days", () => {
+  for (let t = Date.UTC(1950, 0, 1); t < Date.UTC(2100, 0, 1); t += 97.3 * 86400000) {
+    const L = lunation(t);
+    assert.ok(L.newMoon <= t && t < L.nextNew, new Date(t).toISOString());
+    assert.ok(L.newMoon < L.firstQuarter && L.firstQuarter < L.fullMoon && L.fullMoon < L.lastQuarter && L.lastQuarter < L.nextNew);
+    const len = (L.nextNew - L.newMoon) / 86400000;
+    assert.ok(len > 29.2 && len < 29.9, `${len}`);
+  }
+  const L = lunation(Date.UTC(2026, 11, 10, 12));
+  assert.equal(phaseName(L.newMoon + 13 * 3600000, L), "Waxing crescent");
+  assert.equal(phaseName(L.fullMoon - 11 * 3600000, L), "Full moon");
+  assert.equal(phaseName(L.lastQuarter + 2 * 86400000, L), "Waning crescent");
+});
+
+test("Moon: from a place, against an independent ephemeris (astronomy-engine, same ΔT)", () => {
+  // place, instant, then altitude, azimuth, illuminated fraction from astronomy-engine 2.1.19
+  const ref = [
+    [48.8534, 2.3488, "2026-12-10T16:45:00Z", -1.367, 227.317, 0.0248],
+    [33.5731, -7.5898, "2026-12-11T18:00:00Z", 12.794, 227.159, 0.06276],
+    [21.4225, 39.8262, "2026-03-20T15:30:00Z", 19.363, 274.7, 0.03119],
+    [-33.8688, 151.2093, "2026-06-01T08:00:00Z", 7.287, 118.231, 0.98907],
+    [48.8534, 2.3488, "2026-12-24T01:28:00Z", 60.874, 230.124, 0.99908],
+  ];
+  for (const [lat, lon, iso, alt, az, lit] of ref) {
+    const m = moonAt(Date.parse(iso), lat, lon);
+    assert.ok(Math.abs(m.alt - alt) < 0.01 && Math.abs(m.az - az) < 0.01, `${iso}: alt ${m.alt} az ${m.az}`);
+    assert.ok(Math.abs(m.lit - lit) < 0.0002, `${iso}: lit ${m.lit}`);
+  }
+  // Moonrise and moonset (upper edge, 34' refraction), within a minute.
+  const ev = moonRiseSet(Date.UTC(2026, 11, 10), Date.UTC(2026, 11, 11), 48.8534, 2.3488);
+  assert.deepEqual(ev.map((e) => e.rise), [true, false]);
+  assert.ok(Math.abs(ev[0].t - Date.parse("2026-12-10T09:12:47Z")) < 60000 && Math.abs(ev[1].t - Date.parse("2026-12-10T16:40:10Z")) < 60000);
+  assert.deepEqual(moonRiseSet(Date.UTC(2026, 11, 10), Date.UTC(2026, 11, 11), 69.6496, 18.956), [], "Tromsø: below the horizon all day");
+});
+
+test("Moon: the lit side points at the sun, as seen from the place", () => {
+  // The bright limb's angle from the zenith (chi - q, counterclockwise) must
+  // be the direction of the sun from the moon in the horizon frame.
+  const RAD = Math.PI / 180;
+  for (let t = Date.UTC(2026, 0, 1); t < Date.UTC(2027, 0, 1); t += 0.73 * 86400000) {
+    for (const [lat, lon] of [[48.8534, 2.3488], [33.5731, -7.5898], [-33.8688, 151.2093]]) {
+      const m = moonAt(t, lat, lon);
+      if (m.elong < 5) continue;
+      const dA = (m.sunAz - m.az) * RAD, h = m.alt * RAD, hs = m.sunAlt * RAD;
+      // clockwise from up (towards larger azimuth)
+      const pa = Math.atan2(Math.sin(dA) * Math.cos(hs), Math.cos(h) * Math.sin(hs) - Math.sin(h) * Math.cos(hs) * Math.cos(dA)) / RAD;
+      const diff = ((((m.tilt + pa) % 360) + 540) % 360) - 180;
+      assert.ok(Math.abs(diff) < 0.05, `${new Date(t).toISOString()} ${lat}: tilt ${m.tilt}, sun at ${-pa}`);
+    }
+  }
+  // Paris, the evening of 10 Dec 2026: a 2.5 % crescent low in the south-west, lit on its lower right.
+  const m = moonAt(Date.parse("2026-12-10T16:20:00Z"), 48.8534, 2.3488);
+  assert.ok(m.waxing && m.lit < 0.03 && m.tilt > 180 && m.tilt < 270, `tilt ${m.tilt}`);
+});
+
+test("ΔT: observed values, continuous where the formulas meet", () => {
+  assert.ok(Math.abs(deltaT(Date.UTC(2000, 0, 1)) - 63.83) < 0.01);
+  assert.ok(Math.abs(deltaT(Date.UTC(2020, 0, 1)) - 69.36) < 0.01);
+  for (const y of [1900, 1920, 1941, 1961, 1986, 2026]) {
+    const a = deltaT(Date.UTC(y, 0, 1) - 86400000), b = deltaT(Date.UTC(y, 0, 1) + 86400000);
+    assert.ok(Math.abs(a - b) < 0.6, `${y}: ${a} → ${b}`);
+  }
+});

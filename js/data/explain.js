@@ -123,6 +123,20 @@ export const EXPLAIN = {
       ["When is the last third? (IslamQA)", "https://islamqa.org/hanafi/qibla-hanafi/43841/when-is-the-last-third-of-the-night-3/"],
     ],
   },
+  moon: {
+    title: "The moon",
+    body: [
+      "The big moon is drawn as it looks from the place at the time shown, with up being overhead. Its lit side always faces the sun, so an evening crescent leans towards where the sun has set. Below the horizon it is drawn faint.",
+      "“Lit” is the share of the disc in sunlight, seen from the place. The age counts from the new moon: the instant the moon passes the sun (the conjunction), when it cannot be seen. The first crescent, the hilal, usually shows in the evening sky a day or two later, once the moon is far enough from the sun and sets long enough after it. Whether it is actually seen also depends on the sky and the eyes; this page shows the geometry only.",
+      "In the lunar month each day is drawn at the same clock time as the time shown, lit side to the right while waxing (to the left south of the equator). Tap a day to go there, or a phase's time to go to that instant.",
+      "Everything is computed on the phone with the methods of Jean Meeus's Astronomical Algorithms: the moon's place to about 10″ (a two-hundredth of its width), the phases within a minute of the almanacs, moonrise and moonset for the moon's upper edge with 34′ of refraction, as in published tables.",
+    ],
+    links: [
+      ["Phases of the Moon (US Naval Observatory)", "https://aa.usno.navy.mil/data/MoonPhases"],
+      ["Seeing the first crescent (US Naval Observatory)", "https://aa.usno.navy.mil/faq/crescent"],
+      ["Moon phases (timeanddate)", "https://www.timeanddate.com/moon/phases/"],
+    ],
+  },
   timezone: {
     title: "Time zone",
     body: [

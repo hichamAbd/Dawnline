@@ -190,6 +190,37 @@ a { color: var(--accent); }
 .moment-row .k small { color: var(--ink-3); margin-left: 4px; }
 .moment-row .v { font-weight: 600; text-align: right; }
 .moment-pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+
+/* The Moon card: the moon as seen from the place, the lunar month, its phases */
+.moon-card { padding: 8px 14px 6px; }
+.moon-top { display: flex; align-items: center; gap: 12px; padding: 8px 2px 14px; }
+.moon-big { flex: none; width: 96px; height: 96px; }
+.moon-big.below { opacity: 0.38; }
+.moon-dark { fill: rgba(255, 255, 255, 0.1); stroke: rgba(255, 255, 255, 0.32); stroke-width: 0.8; }
+.moon-lit { fill: #f3ecda; }
+.moon-s0 { stop-color: #fffbf2; }
+.moon-s1 { stop-color: #f2ead5; }
+.moon-s2 { stop-color: #d9ceb1; }
+.moon-facts { min-width: 0; }
+.moon-name { font-size: 17px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+.moon-pct { font-size: 34px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.15; white-space: nowrap; }
+.moon-pct small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); margin-left: 6px; }
+.moon-age { font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+.moon-cal-title { margin-top: 10px; border-top: 0.5px solid var(--line); padding-top: 8px; min-height: 36px; }
+.moon-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0 0 10px; }
+.moon-wd { text-align: center; font-size: 11px; color: var(--ink-3); padding: 0 0 4px; }
+.moon-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 50px; padding: 6px 0 4px; border-radius: 12px; border: 1px solid transparent; }
+.moon-cell svg { width: 24px; height: 24px; }
+.moon-num { font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.moon-cell.today .moon-num { color: var(--ink); font-weight: 700; }
+.moon-cell.on { border-color: var(--accent); background: rgba(255, 210, 122, 0.08); }
+.moon-cell.on .moon-num { color: var(--accent); font-weight: 600; }
+.moon-cell:active { background: rgba(255, 255, 255, 0.1); }
+.moon-phase-now .k { color: var(--accent); }
+@media (min-width: 375px) {
+  .moon-top { gap: 16px; }
+  .moon-big { width: 120px; height: 120px; }
+}
 .foot { margin: 18px 6px 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); text-align: center; }
 
 /* Sheets */

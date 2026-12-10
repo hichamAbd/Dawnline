@@ -550,3 +550,43 @@ export function drawDayBars(canvas, days, opts) {
     left: L, right: R,
   };
 }
+
+// ---------- the moon ----------
+// A moon disc centred on (0, 0): a faint dark disc (earthshine) and the lit
+// part, bounded by the limb and the terminator, a half-ellipse r·|cos i| wide
+// (i: the phase angle; an exact sphere lit by parallel light). set(cosI, rot)
+// redraws it with the bright limb turned rot degrees on screen (0: right,
+// clockwise).
+function moonDisc(parent, r, fill) {
+  const g = el("g", {}, parent);
+  el("circle", { r, class: "moon-dark" }, g);
+  const lit = el("path", { class: fill ? "moon-lit-shaded" : "moon-lit" }, g);
+  if (fill) lit.setAttribute("fill", fill);
+  return {
+    g,
+    set(cosI, rot) {
+      const rx = (Math.abs(cosI) * r).toFixed(3);
+      lit.setAttribute("d", `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${rx} ${r} 0 0 ${cosI < 0 ? 0 : 1} 0 ${-r}Z`);
+      lit.setAttribute("transform", `rotate(${rot.toFixed(2)})`);
+    },
+  };
+}
+
+// The big moon of the Moon card: a slightly shaded disc.
+export function moonBig(svg, r) {
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", `${-r - 1} ${-r - 1} ${2 * r + 2} ${2 * r + 2}`);
+  const defs = el("defs", {}, svg);
+  const grad = el("radialGradient", { id: "moon-shade", gradientUnits: "userSpaceOnUse", cx: 0, cy: 0, r }, defs);
+  el("stop", { offset: 0, class: "moon-s0" }, grad);
+  el("stop", { offset: 0.8, class: "moon-s1" }, grad);
+  el("stop", { offset: 1, class: "moon-s2" }, grad);
+  return moonDisc(svg, r, "url(#moon-shade)");
+}
+
+// A small moon for a day of the lunar month.
+export function moonSmall(svg, r) {
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", `${-r - 1} ${-r - 1} ${2 * r + 2} ${2 * r + 2}`);
+  return moonDisc(svg, r, null);
+}
