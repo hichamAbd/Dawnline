@@ -7,7 +7,7 @@ import { hhmm, offsetAt, offsetLabel, localParts, zonedToUtc, hijriLabel, ymdOf 
 import { yearSeries, turningPoints, yearlyExtremes, around, daylightYear } from "./year.js";
 import { sunAltitude } from "./astro.js";
 import { drawGraph, drawSun, drawAxis, drawNight, drawBars, drawMoments, drawPrayerDiagram, drawYearChart, drawIslamicDayChart, placeNowLine, WINDOW_COLORS, xOf, tOf, drawDayBars, moonBig, moonSmall } from "./graph.js";
-import { moonAt, lunation, moonRiseSet, phaseName, PHASES } from "./moon.js";
+import { moonAt, lunation, moonRiseSet, phaseName, PHASES, crescent } from "./moon.js";
 import { skyFor } from "./sky.js";
 import { loadGeo, describePlace, zoneFor } from "./geo.js";
 import { mountMap } from "./map.js";
@@ -482,7 +482,8 @@ function moreLink(text, onClick, cls = "") {
 // The moon at the time shown as seen from the place (up is overhead, so the
 // lit side leans towards the sun; faint below the horizon) with its facts,
 // then the lunar month, each day drawn at the same clock time, and the
-// month's phases. Computed by js/moon.js.
+// month's phases with the first and last crescent's visibility here.
+// Computed by js/moon.js.
 const RAD = Math.PI / 180;
 const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
 const MOON_R = 50;
@@ -586,14 +587,68 @@ function renderMoonStatic() {
     cells.push({ i, ymd, disc, b, label: ymdText(ymd), lit: "" });
   }
   box.append(calTitle, grid);
-  // Its phases: tap a time to go there.
+  // Its phases: tap a time to go there. After the new moon, the first
+  // crescent (evenings); before the next one, the last crescent (mornings).
   for (const [key, label] of PHASES) {
+    if (key === "nextNew") box.append(crescentRows(L.nextNew, false));
     const t = L[key];
     const v = row(label, t >= d.start && t < d.end ? "moon-phase-now" : "");
     v.append(text(`${ymdText(ymdOf(spec(), t))} · `), timeButton(t, () => goToInstant(t)));
+    if (key === "newMoon") box.append(crescentRows(L.newMoon, true));
   }
   state.moon = { L, svg, big, name, pct, age, altV, elongV, tt, calT, cells, offs, stale: true };
 }
+// Seeing the crescent here (Odeh's criterion, js/moon.js): on the evenings
+// after the new moon at conj, or the mornings before it, up to the first one
+// where the naked eye can see it (at most four).
+const CRES_ZONE = { A: "Naked eye", B: "Optical aid, maybe naked eye", C: "Optical aid only", D: "Not visible" };
+const cresCache = new Map(); // the same lists serve every day of a lunation
+function crescentDays(conj, evening) {
+  const place = state.settings.place;
+  const key = `${place.lat},${place.lon},${JSON.stringify(spec())},${conj},${evening}`;
+  if (cresCache.has(key)) return cresCache.get(key);
+  const out = [];
+  const c0 = ymdOf(spec(), conj);
+  for (let i = 0; out.length < 4 && Math.abs(i) < 6; i += evening ? 1 : -1) {
+    const ymd = addDays(c0, i);
+    const day = sunDay(place, ymd, spec());
+    const c = crescent(evening ? day.sunset : day.sunrise, conj, place.lat, place.lon, evening);
+    if (c.kind === "conj") continue; // that sunset comes before the new moon (that sunrise after it)
+    out.push({ ymd, ...c });
+    if (c.zone === "A" || c.kind === "nosun") break;
+  }
+  if (!evening) out.reverse();
+  if (cresCache.size > 16) cresCache.clear();
+  cresCache.set(key, out);
+  return out;
+}
+function crescentRows(conj, evening) {
+  const box = mk("div", "cres");
+  const cap = mk("div", "cres-cap");
+  cap.append(mk("span", "", evening ? "First crescent · after sunset" : "Last crescent · before sunrise"), infoBtn("crescent"));
+  box.append(cap);
+  for (const c of crescentDays(conj, evening)) {
+    const r = mk("div", `cres-row${sameYmd(c.ymd, state.day.ymd) ? " cres-now" : ""}`);
+    const det = mk("span", "d");
+    let v;
+    if (c.kind === "odeh") {
+      v = CRES_ZONE[c.zone];
+      det.append(text("Best time "), timeButton(c.best, () => goToInstant(c.best)), text(` · ${evening ? "moonset" : "moonrise"} ${fmt(c.moon)}`));
+    } else if (c.kind === "below") {
+      v = "Not visible";
+      det.textContent = c.moon == null ? "The moon stays below the horizon"
+        : `The moon ${evening ? "sets" : "rises"} ${dur(Math.abs(c.sun - c.moon))} ${evening ? "before" : "after"} the sun`;
+    } else if (c.kind === "up") {
+      v = "Not assessed";
+      det.textContent = "The moon is up all night";
+    } else v = evening ? "No sunset" : "No sunrise";
+    r.append(mk("span", "k", ymdText(c.ymd)), mk("span", "v", v));
+    if (det.firstChild) r.append(det);
+    box.append(r);
+  }
+  return box;
+}
+
 let moonSeen = typeof IntersectionObserver === "undefined";
 function watchMoonCard() {
   if (moonSeen) return;

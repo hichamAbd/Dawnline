@@ -127,7 +127,7 @@ export const EXPLAIN = {
     title: "The moon",
     body: [
       "The big moon is drawn as it looks from the place at the time shown, with up being overhead. Its lit side always faces the sun, so an evening crescent leans towards where the sun has set. Below the horizon it is drawn faint.",
-      "“Lit” is the share of the disc in sunlight, seen from the place. The age counts from the new moon: the instant the moon passes the sun (the conjunction), when it cannot be seen. The first crescent, the hilal, usually shows in the evening sky a day or two later, once the moon is far enough from the sun and sets long enough after it. Whether it is actually seen also depends on the sky and the eyes; this page shows the geometry only.",
+      "“Lit” is the share of the disc in sunlight, seen from the place. The age counts from the new moon: the instant the moon passes the sun (the conjunction), when it cannot be seen. The first crescent, the hilal, usually shows in the evening sky a day or two later, once the moon is far enough from the sun and sets long enough after it. Whether it can be seen from the place is forecast further down, under the new moons (First crescent, Last crescent).",
       "In the lunar month each day is drawn at the same clock time as the time shown, lit side to the right while waxing (to the left south of the equator). Tap a day to go there, or a phase's time to go to that instant.",
       "Everything is computed on the phone with the methods of Jean Meeus's Astronomical Algorithms: the moon's place to about 10″ (a two-hundredth of its width), the phases within a minute of the almanacs, moonrise and moonset for the moon's upper edge with 34′ of refraction, as in published tables.",
     ],
@@ -135,6 +135,20 @@ export const EXPLAIN = {
       ["Phases of the Moon (US Naval Observatory)", "https://aa.usno.navy.mil/data/MoonPhases"],
       ["Seeing the first crescent (US Naval Observatory)", "https://aa.usno.navy.mil/faq/crescent"],
       ["Moon phases (timeanddate)", "https://www.timeanddate.com/moon/phases/"],
+    ],
+  },
+  crescent: {
+    title: "Seeing the crescent",
+    body: [
+      "Under the new moon: the first evenings after it, when the new crescent (the hilal) can show after sunset. Above the next new moon: the last mornings before it, when the old crescent shows before sunrise. Each list stops at the first day the naked eye can see it.",
+      "The forecast is Odeh's criterion (2004), drawn from 737 sightings and used by the International Astronomical Center for its crescent maps. It takes the best time to look, sunset plus 4/9 of the time until the moon sets (in the morning, sunrise minus 4/9 of the time since it rose), and weighs how far the moon stands above the sun against how wide the crescent is, both as seen from the place.",
+      "Naked eye: visible without help. Optical aid, maybe naked eye: binoculars or a telescope will find it, and then the eye may see it too. Optical aid only: binoculars or a telescope only. Not visible: not even with a telescope, or the moon sets before the sun (in the morning, rises after it). Tap a best time to see the moon then.",
+      "It assumes a clear sky down to a flat horizon. Haze, clouds, city light, a hill or a building can hide a crescent it calls visible, and close to the line between two verdicts either can happen. Far north or south, when the sun or the moon does not set, it gives no verdict. Where the month starts with an actual sighting, as in Morocco, it can start a day apart from this forecast.",
+    ],
+    links: [
+      ["Odeh, New criterion for lunar crescent visibility (Experimental Astronomy, 2004)", "https://link.springer.com/article/10.1007/s10686-005-9002-5"],
+      ["The same paper (PDF, International Astronomical Center)", "https://astronomycenter.net/pdf/2006_cri.pdf"],
+      ["Seeing the first crescent (US Naval Observatory)", "https://aa.usno.navy.mil/faq/crescent"],
     ],
   },
   timezone: {

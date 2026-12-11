@@ -217,6 +217,15 @@ a { color: var(--accent); }
 .moon-cell.on .moon-num { color: var(--accent); font-weight: 600; }
 .moon-cell:active { background: rgba(255, 255, 255, 0.1); }
 .moon-phase-now .k { color: var(--accent); }
+/* Seeing the crescent: under the new moon (evenings), above the next (mornings) */
+.cres { margin: 0 0 6px 2px; padding: 0 0 0 12px; border-left: 2px solid var(--line); }
+.cres-cap { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.cres-row { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 3px; align-items: baseline; padding: 3px 0 9px; font-size: 15px; }
+.cres-row .k { color: var(--ink-2); white-space: nowrap; }
+.cres-row .v { font-weight: 600; text-align: right; }
+.cres-row .d { grid-column: 1 / -1; font-size: 13px; color: var(--ink-3); }
+.cres-row .d .tbtn { color: var(--ink); }
+.cres-now .k { color: var(--accent); }
 @media (min-width: 375px) {
   .moon-top { gap: 16px; }
   .moon-big { width: 120px; height: 120px; }

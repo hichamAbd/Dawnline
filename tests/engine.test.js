@@ -507,3 +507,86 @@ test("ΔT: observed values, continuous where the formulas meet", () => {
     assert.ok(Math.abs(a - b) < 0.6, `${y}: ${a} → ${b}`);
   }
 });
+
+// ---------- seeing the crescent (Odeh 2004) ----------
+import { crescent, odehV, odehZone } from "../js/moon.js";
+
+test("Crescent: Odeh's V and its four zones", () => {
+  // W = 0.5': 7.1651 - 3.1613 + 0.182975 - 0.012725 = 4.17405
+  assert.ok(Math.abs(odehV(10, 0.5) - 5.82595) < 1e-9);
+  assert.ok(Math.abs(odehV(0, 0) + 7.1651) < 1e-9);
+  assert.equal(odehZone(5.65), "A");
+  assert.equal(odehZone(5.6499), "B");
+  assert.equal(odehZone(2), "B");
+  assert.equal(odehZone(1.9999), "C");
+  assert.equal(odehZone(-0.96), "C");
+  assert.equal(odehZone(-0.9601), "D");
+});
+
+// A place's sunset (evening) or sunrise (morning) and the crescent then.
+function cres(lat, lon, zone, y, m, d, evening) {
+  const day = sunDay({ lat, lon }, { y, m, d }, { zone });
+  const L = lunation(day.noon);
+  return crescent(evening ? day.sunset : day.sunrise, evening ? L.newMoon : L.nextNew, lat, lon, evening);
+}
+
+test("Crescent: the geometry at the best time matches astronomy-engine 2.1.19 (same ΔT)", () => {
+  // ARCV, ARCL (degrees), W (arc minutes) at the best time, computed with
+  // astronomy-engine from the place (no refraction); the best times agree
+  // within 2 s with its own sunset, sunrise, moonset and moonrise.
+  const cases = [
+    ["Casablanca", 33.5731, -7.5898, "Africa/Casablanca", 2026, 3, 19, true, 8.926, 8.969, 0.1972],
+    ["London", 51.5074, -0.1278, "Europe/London", 2026, 3, 19, true, 8.513, 8.778, 0.1889],
+    ["Abu Dhabi", 24.4539, 54.3773, "Asia/Dubai", 2026, 3, 19, true, 6.330, 6.730, 0.1109],
+    ["Paris", 48.8534, 2.3488, "Europe/Paris", 2026, 12, 10, true, 5.692, 17.905, 0.7125],
+    ["Jakarta", -6.2088, 106.8456, "Asia/Jakarta", 2026, 12, 10, true, 15.086, 15.274, 0.5205],
+    ["Casablanca, morning", 33.5731, -7.5898, "Africa/Casablanca", 2026, 3, 18, false, 5.233, 9.622, 0.2233],
+    ["Paris, morning", 48.8534, 2.3488, "Europe/Paris", 2026, 12, 8, false, 0.814, 9.198, 0.1903],
+  ];
+  for (const [name, lat, lon, zone, y, m, d, ev, arcv, arcl, w] of cases) {
+    const c = cres(lat, lon, zone, y, m, d, ev);
+    assert.equal(c.kind, "odeh", name);
+    assert.ok(Math.abs(c.arcv - arcv) < 0.02, `${name} ARCV ${c.arcv}`);
+    assert.ok(Math.abs(c.arcl - arcl) < 0.02, `${name} ARCL ${c.arcl}`);
+    assert.ok(Math.abs(c.w - w) < 0.002, `${name} W ${c.w}`);
+    assert.ok(Math.abs(c.v - odehV(arcv, w)) < 0.03, `${name} V ${c.v}`);
+    // the best time is 4/9 of the way from the sun's to the moon's setting (rising)
+    assert.ok(Math.abs((c.best - c.sun) / (c.moon - c.sun) - 4 / 9) < 1e-3, name);
+  }
+});
+
+test("Crescent: Shawwal 1447 (new moon 19 March 2026, 01:23 UT) as ICOP's Odeh maps show it", () => {
+  // From the UK to Morocco, visible with optical aid and maybe the naked eye;
+  // in the Gulf, optical aid only (photographed at Abu Dhabi, the moon 6.6°
+  // from the sun); the next evening, the naked eye everywhere.
+  assert.equal(cres(33.5731, -7.5898, "Africa/Casablanca", 2026, 3, 19, true).zone, "B");
+  assert.equal(cres(51.5074, -0.1278, "Europe/London", 2026, 3, 19, true).zone, "B");
+  assert.equal(cres(24.4539, 54.3773, "Asia/Dubai", 2026, 3, 19, true).zone, "C");
+  assert.equal(cres(21.4225, 39.8262, "Asia/Riyadh", 2026, 3, 19, true).zone, "C");
+  assert.equal(cres(33.5731, -7.5898, "Africa/Casablanca", 2026, 3, 20, true).zone, "A");
+  // The evening before, the new moon had not happened yet.
+  const day = sunDay({ lat: 21.4225, lon: 39.8262 }, { y: 2026, m: 3, d: 18 }, { zone: "Asia/Riyadh" });
+  assert.equal(crescent(day.sunset, Date.parse("2026-03-19T01:23:30Z"), 21.4225, 39.8262, true).kind, "conj");
+});
+
+test("Crescent: Ramadan 1447 (new moon 17 February 2026, 12:01 UT)", () => {
+  // 17 Feb: impossible (the moon 2.4° from the sun, setting 10 min after it); 18 Feb: naked eye.
+  const a = cres(33.5731, -7.5898, "Africa/Casablanca", 2026, 2, 17, true);
+  assert.equal(a.zone, "D");
+  assert.ok(a.arcl < 3 && a.moon - a.sun < 11 * 60000, `${a.arcl} ${a.moon - a.sun}`);
+  assert.equal(cres(33.5731, -7.5898, "Africa/Casablanca", 2026, 2, 18, true).zone, "A");
+  // That morning the old moon rose after the sun.
+  const day = sunDay({ lat: 33.5731, lon: -7.5898 }, { y: 2026, m: 2, d: 17 }, MOROCCO);
+  const b = crescent(day.sunrise, Date.parse("2026-02-17T12:01:15Z"), 33.5731, -7.5898, false);
+  assert.equal(b.kind, "below");
+  assert.ok(b.moon > b.sun && b.moon - b.sun < 5 * 60000);
+});
+
+test("Crescent: the moon setting before the sun, and no sunset", () => {
+  // Paris, 9 Dec 2026, 16 h after the new moon: the moon sets 10 min before the sun (astronomy-engine: 10.1 min).
+  const p = cres(48.8534, 2.3488, "Europe/Paris", 2026, 12, 9, true);
+  assert.equal(p.kind, "below");
+  assert.ok(Math.abs((p.sun - p.moon) / 60000 - 10.1) < 0.2, `${(p.sun - p.moon) / 60000}`);
+  // Tromsø in the polar night.
+  assert.equal(cres(69.6492, 18.9553, "Europe/Oslo", 2026, 12, 10, true).kind, "nosun");
+});

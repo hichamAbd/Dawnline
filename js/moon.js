@@ -339,26 +339,83 @@ function horizontal(H, dec, lat) {
 // edge meets the horizon, with 34' of refraction (as for published tables).
 // Returns [{ t, rise: true|false }] in order.
 export function moonRiseSet(t0, t1, lat, lon) {
-  const f = (t) => { const m = moonAt(t, lat, lon); return m.alt + 34 / 60 + m.semi; };
+  const f = moonEdge(lat, lon);
   const out = [];
-  const step = 10 * MIN;
   let a = t0, fa = f(a);
   while (a < t1) {
-    const b = Math.min(t1, a + step), fb = f(b);
-    if (fa <= 0 !== fb <= 0) {
-      // Regula falsi (Illinois) to about a second.
-      let lo = a, hi = b, flo = fa, fhi = fb, side = 0, t = b;
-      for (let n = 0; n < 40 && hi - lo > 500; n++) {
-        t = hi - (fhi * (hi - lo)) / (fhi - flo);
-        const ft = f(t);
-        if (ft <= 0 === fhi <= 0) { hi = t; fhi = ft; if (side === -1) flo /= 2; side = -1; }
-        else { lo = t; flo = ft; if (side === 1) fhi /= 2; side = 1; }
-      }
-      out.push({ t: Math.round((lo + hi) / 2), rise: fb > 0 });
-    }
+    const b = Math.min(t1, a + STEP), fb = f(b);
+    if (fa <= 0 !== fb <= 0) out.push({ t: refine(f, a, b, fa, fb), rise: fb > 0 });
     a = b; fa = fb;
   }
   return out;
+}
+// Height of the moon's upper edge above the horizon, with 34' of refraction.
+const moonEdge = (lat, lon) => (t) => { const m = moonAt(t, lat, lon); return m.alt + 34 / 60 + m.semi; };
+const STEP = 10 * MIN;
+// The instant between a and b (either order) where f changes sign: regula
+// falsi (Illinois) to about half a second.
+function refine(f, a, b, fa, fb) {
+  let lo = a, hi = b, flo = fa, fhi = fb, side = 0;
+  for (let n = 0; n < 40 && Math.abs(hi - lo) > 500; n++) {
+    const t = hi - (fhi * (hi - lo)) / (fhi - flo);
+    const ft = f(t);
+    if (ft <= 0 === fhi <= 0) { hi = t; fhi = ft; if (side === -1) flo /= 2; side = -1; }
+    else { lo = t; flo = ft; if (side === 1) fhi /= 2; side = 1; }
+  }
+  return Math.round((lo + hi) / 2);
+}
+// The first sign change of f after t0 (dir 1) or before it (dir -1), within
+// span; null if none.
+function crossing(f, t0, dir, span) {
+  let a = t0, fa = f(a);
+  for (let s = STEP; s < span + STEP; s += STEP) {
+    const b = t0 + dir * Math.min(span, s), fb = f(b);
+    if (fa <= 0 !== fb <= 0) return refine(f, a, b, fa, fb);
+    a = b; fa = fb;
+  }
+  return null;
+}
+
+// ---------- seeing the crescent ----------
+// Odeh's criterion (M. Odeh, "New criterion for lunar crescent visibility",
+// Experimental Astronomy 18: 39-64, 2004), fitted on 737 observations and
+// used by the International Astronomical Center (ICOP). At the best time to
+// look (sunset plus 4/9 of the time until moonset, Yallop 1997; in the
+// morning, sunrise minus 4/9 of the time since moonrise):
+//   V = ARCV - (-0.1018 W³ + 0.7319 W² - 6.3226 W + 7.1651)
+// ARCV: the moon's altitude minus the sun's (centres, from the place, no
+// refraction), degrees; W: the crescent's width from the place, arc minutes,
+// semi-diameter × (1 - cos(angle between moon and sun)).
+//   A, V ≥ 5.65: visible to the naked eye; B, 2 ≤ V < 5.65: visible with
+//   optical aid, may be seen with the naked eye; C, -0.96 ≤ V < 2: optical
+//   aid only; D, V < -0.96: not visible even with optical aid.
+export const odehV = (arcv, w) => arcv - (-0.1018 * w ** 3 + 0.7319 * w * w - 6.3226 * w + 7.1651);
+export const odehZone = (v) => (v >= 5.65 ? "A" : v >= 2 ? "B" : v >= -0.96 ? "C" : "D");
+
+// The crescent at a sunset (evening: the new crescent, after the new moon
+// at instant conj) or a sunrise (morning: the old crescent, before it).
+// sun: the sunset or sunrise instant (NaN when there is none). Returns
+// { kind } with kind:
+//   "nosun": no sunset (sunrise) that day;
+//   "conj": the sunset comes before the new moon (the sunrise after it);
+//   "below": the moon sets before the sun (rises after it); moon: when;
+//   "up": the moon does not set within 12 hours after sunset (rise before);
+//   "odeh": sun, moon (moonset or moonrise), best, arcv, arcl (the angle
+//   between moon and sun), w, v and zone, all at the best time.
+export function crescent(sun, conj, lat, lon, evening) {
+  if (!Number.isFinite(sun)) return { kind: "nosun" };
+  const dir = evening ? 1 : -1;
+  if ((sun - conj) * dir <= 0) return { kind: "conj", sun };
+  const edge = moonEdge(lat, lon);
+  if (edge(sun) <= 0) return { kind: "below", sun, moon: crossing(edge, sun, -dir, 12 * 3600000) };
+  const moon = crossing(edge, sun, dir, 12 * 3600000);
+  if (moon == null) return { kind: "up", sun };
+  const best = Math.round(sun + ((moon - sun) * 4) / 9);
+  const m = moonAt(best, lat, lon);
+  const arcv = m.alt - m.sunAlt;
+  const w = m.semi * 60 * (1 - cos(m.elong));
+  const v = odehV(arcv, w);
+  return { kind: "odeh", sun, moon, best, arcv, arcl: m.elong, w, v, zone: odehZone(v) };
 }
 
 // ---------- the phases (Meeus ch. 49) ----------
